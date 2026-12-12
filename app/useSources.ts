@@ -45,6 +45,11 @@ export function useSources(offline: boolean) {
     posting.current = true
     setAnalyzing(queryId)
     setFailure(undefined)
+    setByQuery((all) => {
+      const updated = { ...all[queryId] }
+      delete updated.feedback
+      return { ...all, [queryId]: updated }
+    })
     try {
       let feedback: Analysis
       if (offline) feedback = localComparison(gsc)

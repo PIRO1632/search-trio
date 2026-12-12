@@ -12,16 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import {
-  changedSincePost,
-  postOf,
-  compose,
-  markdown,
-  download,
-  type Draft,
-  type Plan,
-  type Ground,
-} from '../seo/compose'
+import { changedSincePost, postOf, markdown, download, type Draft, type Ground } from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -51,118 +42,22 @@ export function Choose() {
     </div>
   )
 }
-export function Planner({
-  item,
-  save,
-  plan,
-  change,
-  children,
-}: {
-  item: Query
-  save: Save
-  plan: Plan
-  change: (plan: Plan) => void
-  children: ReactNode
-}) {
-  const valid =
-    plan.title.trim() &&
-    plan.headings.some((h) => h.include) &&
-    plan.headings.every((h) => !h.include || h.label.trim())
+export function Planner({ item, children }: { item: Query; children: ReactNode }) {
   return (
     <>
       <div className="row titleRow">
-        <h1>記事の構成を編集</h1>
+        <h1>記事を作成</h1>
         <a className="link" href="#new">
           テーマを変更
           <ChevronRight size={14} />
         </a>
       </div>
-      {children}
-      <div className="studio">
-        <form
-          className="box form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!valid) return
-            const article = compose(item.id, plan)
-            save(article)
-            location.hash = 'edit/' + article.id
-          }}
-        >
-          <div className="intent">
-            <b>読者が知りたいこと</b>
-            {item.intent}
-          </div>
-          <label>
-            記事タイトル
-            <input
-              required
-              value={plan.title}
-              onChange={(e) => change({ ...plan, title: e.target.value })}
-            />
-          </label>
-          <fieldset>
-            <legend>記事に入れる見出し</legend>
-            {plan.headings.map((h, i) => {
-              const update = (patch: Partial<typeof h>) =>
-                change({
-                  ...plan,
-                  headings: plan.headings.map((x, j) => (j === i ? { ...h, ...patch } : x)),
-                })
-              return (
-                <div className="headingField" key={i}>
-                  <input
-                    type="checkbox"
-                    aria-label={'見出し' + (i + 1) + 'を含める'}
-                    checked={h.include}
-                    onChange={() => update({ include: !h.include })}
-                  />
-                  <input
-                    aria-label={'見出し' + (i + 1)}
-                    required
-                    disabled={!h.include}
-                    value={h.label}
-                    onChange={(e) => update({ label: e.target.value })}
-                  />
-                </div>
-              )
-            })}
-          </fieldset>
-          <fieldset>
-            <legend>本文の長さ</legend>
-            <div className="radios">
-              {['標準', '短め'].map((label, i) => (
-                <label key={label}>
-                  <input
-                    type="radio"
-                    name="length"
-                    checked={+plan.compact === i}
-                    onChange={() => change({ ...plan, compact: !!i })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label>
-            店舗からのご案内 <small>任意</small>
-            <textarea
-              placeholder="記事の末尾に加える営業時間や予約方法を入力"
-              rows={2}
-              value={plan.note}
-              onChange={(e) => change({ ...plan, note: e.target.value })}
-            />
-          </label>
-          <p className="foot">
-            確認済みの文案から、選んだ段落を組み立てます。見出しの言葉を変えたら、次の画面で本文も合わせてください。
-          </p>
-          <button className="primary wide" disabled={!valid}>
-            本文を作成
-            <ArrowRight size={17} />
-          </button>
-        </form>
-        <Evidence item={item} />
+      <div className="intent topicIntent">
+        <b>読者が知りたいこと</b>
+        {item.intent}
       </div>
+      {children}
+      <Evidence item={item} />
     </>
   )
 }

@@ -19,7 +19,7 @@ import { Reports } from './Reports'
 import { Choose, Planner, Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
 import { queries } from '../ads/metrics'
-import { planFor, readDrafts, writeDraft, type Draft, type Plan } from '../seo/compose'
+import { readDrafts, writeDraft, type Draft } from '../seo/compose'
 import './style.css'
 
 const navigation = [
@@ -32,7 +32,6 @@ const navigation = [
 function App() {
   const [hash, navigate] = useState(location.hash)
   const [{ items, persisted }, setStorage] = useState(readDrafts)
-  const [plans, setPlans] = useState<Record<string, Plan>>({})
   const run = useArticleJob(save)
   const help = useRef<HTMLDialogElement>(null)
   const main = useRef<HTMLElement>(null)
@@ -123,16 +122,7 @@ function App() {
         ) : page === 'new' ? (
           <Choose />
         ) : page === 'plan' && query ? (
-          <Planner
-            key={id}
-            item={query}
-            plan={plans[id] ?? planFor(id)}
-            change={(plan) => setPlans({ ...plans, [id]: plan })}
-            save={(draft) => {
-              save(draft)
-              setPlans({ ...plans, [id]: planFor(id) })
-            }}
-          >
+          <Planner item={query}>
             <ArticleProgress run={run} queryId={id} />
           </Planner>
         ) : page === 'edit' && draft ? (
@@ -165,11 +155,11 @@ function App() {
           </div>
           <h3>検索キーワードから記事を作る</h3>
           <p>
-            提案か表の検索語を選び、見出しを確認して「本文を作成」を押します。下書きを編集し、プレビューで読み返せます。公開や広告の配信は行いません。
+            提案か表の検索語を選び、モードを決めて「記事を作成」を押すと、AIが記事を書きます。下書きを編集し、プレビューで読み返せます。投稿はデモの表示だけで、ブログへの公開や広告の配信は行いません。
           </p>
           <h3>数字の出どころ</h3>
           <p>
-            すべて架空のデータです。公開されている広告費や検索順位の目安を参考に作りました。検索語別・広告別の数字は2026年11月分で、「その他」を足すと店舗全体と一致します。過去の広告クリック数と問い合わせ件数は、広告費と単価から計算した概算です。
+            ダッシュボードとレポートの数値は架空のデータです。公開されている広告費や検索順位の目安を参考に作りました。検索語別・広告別の数字は2026年11月分で、「その他」を足すと店舗全体と一致します。過去の広告クリック数と問い合わせ件数は、広告費と単価から計算した概算です。
           </p>
           <h3>提案の仕組み</h3>
           <p>
@@ -177,10 +167,10 @@ function App() {
           </p>
           <h3>下書きの保存先</h3>
           <p>
-            「本文を作成」は確認済みの文案を使い、入力内容をこのブラウザに保存します。
+            下書きと編集内容はこのブラウザに保存します。
             {offline
-              ? '進行例は模擬再生です。'
-              : '「記事を投稿」はテーマのIDと取り込んだ集計データをサーバーに送り、生成した原稿をNeo4jとこのブラウザに保存します。その後の編集はブラウザ内にだけ保存します。'}
+              ? '進行例は模擬再生です。記事作成と店舗情報の参照にはサーバー版を使ってください。'
+              : '「記事を作成」は検索語、店舗の情報、取り込んだ集計データをNebiusに送り、生成した原稿と作業結果をNeo4jにも保存します。編集後の本文は外部に送信しません。'}
             必要な原稿はMarkdownで保存してください。
           </p>
         </section>

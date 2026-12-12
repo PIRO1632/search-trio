@@ -742,3 +742,6 @@
 .modeChoice .modes {
   gap: 10px;
 }
+.topicIntent {
+  margin-bottom: 16px;
+}

@@ -59,7 +59,7 @@ async function open(t, width, api) {
 
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const link = (p, name) => p.getByRole('link', { name, exact: true })
-const start = (p) => button(p, '記事を投稿')
+const start = (p) => button(p, '記事を作成')
 const checkWidth = async (p) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
 }
@@ -134,8 +134,8 @@ test('通常の8工程：準備中は稼働なし。画面往復・連打で二�
   const api = { posts: [], job: { status: 'running', steps: [] } }
   const p = await open(t, 1366, api)
   await p.getByText('このテーマで記事を作成').click()
-  const heading = p.getByLabel('見出し1', { exact: true })
-  await heading.fill('手動で入力した見出し')
+  const confirmation = p.getByRole('radio', { name: '確認モード' })
+  assert.ok(await confirmation.isChecked())
   await start(p).evaluate((b) => {
     b.click()
     b.click()
@@ -149,7 +149,7 @@ test('通常の8工程：準備中は稼働なし。画面往復・連打で二�
   await link(p, 'AIの定義を見る').click()
   await p.locator('.agentCard.outline.isActive').getByText('実行中').waitFor()
   await link(p, '記事作成に戻る').click()
-  assert.equal(await heading.inputValue(), '手動で入力した見出し')
+  assert.ok(await confirmation.isChecked())
   assert.ok(await start(p).isDisabled())
   await link(p, '記事一覧').click()
   await p.getByText('構成エージェントを実行中').waitFor()
@@ -228,15 +228,15 @@ test('通信断は同じIDを再確認。全体エラーなら実行中表示を
   assert.equal(await p.locator('.progressBox').count(), 0)
 })
 
-test('他の記事が処理中なら起動失敗を伝え、手動作成は使える', async (t) => {
+test('他の記事が処理中なら起動失敗を伝え、再試行できる', async (t) => {
   const api = { posts: [], postStatus: 409 }
   const p = await open(t, 390, api)
   await p.getByText('このテーマで記事を作成').click()
   await start(p).click()
   await p.getByText(/別の記事を作成中/).waitFor()
   assert.equal(await p.locator('.stage.running').count(), 0)
-  await button(p, '本文を作成').click()
-  await p.locator('.editor textarea').waitFor()
+  assert.ok(await start(p).isEnabled())
+  assert.equal(api.posts.length, 1)
   assert.equal(api.posts.length, 1)
 })
 
@@ -287,13 +287,11 @@ test('単体HTMLの検索語ごとの取り込みと週次比較。前週のな�
   await d.locator('textarea').fill('期間,表示回数,クリック数,平均掲載順位\n今週,2,3,1')
   await button(d, 'データを更新').click()
   await d.getByRole('alert').waitFor()
-  await d
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'sample.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('期間,表示回数,クリック数,平均掲載順位\n今週,20,3,1'),
-    })
+  await d.locator('input[type=file]').setInputFiles({
+    name: 'sample.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('期間,表示回数,クリック数,平均掲載順位\n今週,20,3,1'),
+  })
   await button(d, 'データを更新').click()
   await d.waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.feedback').count(), 0)
@@ -304,16 +302,14 @@ test('単体HTMLの検索語ごとの取り込みと週次比較。前週のな�
 })
 test('API版の4つの入力と分析結果を統括に渡し、二重起動せず、SEO・GEO・校閲の進行を表示', async (t) => {
   const feedback = example.weekly.analyze
-  let finish
+  const { promise, resolve: finish } = Promise.withResolvers()
   const analyses = []
   const api = {
     posts: [],
     job: { status: 'running', steps: running(0) },
     analyze: async (route, body) => {
       analyses.push(body)
-      await new Promise((resolve) => {
-        finish = resolve
-      })
+      await promise
       await route.fulfill({ json: feedback })
     },
   }
@@ -327,7 +323,6 @@ test('API版の4つの入力と分析結果を統括に渡し、二重起動せ�
   await button(p, 'AIで効果を分析').click()
   await p.locator('.agentCard.analyze.isActive').waitFor()
   assert.ok(await start(p).isDisabled())
-  await p.waitForTimeout(50)
   finish()
   await p.locator('.feedback').waitFor()
   assert.deepEqual(Object.keys(analyses[0]).sort(), ['gsc', 'queryId'])

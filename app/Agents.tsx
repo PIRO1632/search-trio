@@ -137,8 +137,9 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
             ? '比較済み'
             : '完了'
           : '待機中'
-  const [lead, ...specialists] = guide
-  const weekly = specialists.pop()!
+  const lead = guide.find((a) => a.name === manager.name)!
+  const weekly = guide.find((a) => a.name === analyze.name)!
+  const specialists = guide.filter((a) => a !== lead && a !== weekly)
   return (
     <div className="agentPage">
       <div className="row titleRow">
@@ -201,8 +202,10 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
         </div>
         <div className="humanStep">
           <UserCheck size={20} />
-          <b>担当者が確認して公開</b>
-          <span>校閲は95点以上で重大な指摘がなければ合格。公開の最終判断は人が行います。</span>
+          <b>担当者が公開を判断</b>
+          <span>
+            校閲は95点以上で重大な指摘がなければ合格。投稿はデモで、実際のブログには公開しません。
+          </span>
         </div>
         <div className="row agentSection">
           <h2>公開後の改善</h2>

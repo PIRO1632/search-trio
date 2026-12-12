@@ -218,7 +218,7 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
               onClick={() => start(queryId)}
             >
               <Bot size={17} />
-              記事を投稿
+              記事を作成
             </button>
           )}
         </div>
@@ -242,12 +242,14 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
       <Timeline job={job} retry={retry} />
       {job?.status === 'error' && (
         <p className="jobError">
-          {job.message ?? '下書きを取得できませんでした。もう一度お試しください。'}
-          {queryId && !definitions && <> 「本文を作成」なら、確認済みの文案から記事を作れます。</>}
+          {job.message ?? '下書きを取得できませんでした。'}
+          {canStart &&
+            job.steps.at(-1)?.verdict !== 'hold' &&
+            ' 「記事を作成」をもう一度押すと、やり直せます。'}
         </p>
       )}
       {offline ? (
-        <p>進行例では差し戻しの流れを模擬再生します。AIは動かず、下書きも増えません。</p>
+        <p>進行例は差し戻しを含む模擬再生です。記事の生成にはサーバー版をお使いください。</p>
       ) : canStart ? (
         <p>
           選んだテーマ{run.sources.byQuery[queryId] ? 'と取り込んだ集計データ' : ''}
