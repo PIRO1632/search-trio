@@ -69,7 +69,17 @@ npm run build
 
 ### Neo4j Aura にデータを入れる
 
-`.env` に `NEO4J_URI`・`NEO4J_USERNAME`・`NEO4J_PASSWORD`・`NEO4J_DATABASE` を書き、`npm run seed` を実行します。何度実行しても重複しません。検索語、広告、既存記事、話題だけを更新し、それ以外のデータは変えません。
+`.env` に `NEO4J_URI`・`NEO4J_USERNAME`・`NEO4J_PASSWORD`・`NEO4J_DATABASE`・`NEBIUS_API_KEY` を書き、`npm run seed` を実行します。何度実行しても重複しません。検索語、広告、既存記事、話題、店舗情報、お客様の声だけを更新し、それ以外のデータは変えません。
+
+### AIで記事を1本作る
+
+`npm run seed` のあとで `npm run article -- puncture` を実行します。`puncture` は [分析結果](graph/results.json) の `id` です。
+
+1. Neo4j から根拠を集めます。店舗情報は話題とのつながりで、お客様の声は意味の近さで探します。
+2. [agents/index.ts](agents/index.ts) のエージェントを上から順に Nebius で動かします。各エージェントには、`query`（検索語）、`intent`（読者の目的）、`page`（既存記事）、`ad` と `organic`（広告と自然検索の数字）、`evidence`（根拠。足りない話題は `missing` が `true`）、`outputs`（前のエージェントの出力）を渡します。
+3. 記事を Neo4j に保存し、段落ごとに使った根拠とつなぎます。
+
+エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
 ### 分析から記事作成へ渡すデータ
 
@@ -121,6 +131,31 @@ GitHubの操作はエージェントに任せられます。人がやるのは�
    ```
 
    `<担当>` は `ads`、`seo`、`app` のどれか。例: `feature/seo-outline`
+
+   同じPCで複数の作業を同時に進めるときは、ブランチを切り替えずに下の「worktree の使い方」に従う。
+
+**worktree の使い方**
+
+worktree は、1つのリポジトリに作業フォルダを複数持つ仕組み。同じPCで複数のエージェントやサブエージェントを動かすときに使い、お互いの変更が混ざるのを防ぐ。作業が1つだけなら使わなくてよい。
+
+1. 1つの作業に、worktree とブランチを1つずつ作る。リポジトリ直下のフォルダで実行する。
+
+   ```bash
+   git fetch origin
+   git worktree add --no-track -b feature/<担当>-<内容> .claude/worktrees/<内容> origin/main
+   cd .claude/worktrees/<内容>
+   ln -s "$(git rev-parse --path-format=absolute --git-common-dir)/../.env" .env
+   npm ci
+   ```
+
+   エージェントのアプリが worktree を自動で作る場合は、最後の2行だけを実行する。
+
+2. 始める前に `git worktree list` と開いているPRを見て、同じファイルを変える作業がないか確かめる。重なるなら、同時に進めず順番に行う。
+3. 自分の worktree の中だけを変更する。他の worktree とリポジトリ直下のファイルは変えない。
+4. 同時に変えるとぶつかりやすい `README.md`・`package.json`・`package-lock.json`・`tsconfig.json` は、変更を小さくして早めにPRを出す。
+5. `git stash` は使わない。全部の worktree で共有され、他の作業の変更を取り出すおそれがある。一時的に残したい変更はコミットする。
+6. サーバーを同時に動かすときは、ポート番号を変える。
+7. PRがマージされたら、未コミットの変更がないことを確かめ、利用者の了承を得てから `git worktree remove <フォルダ>` で消す。`--force` は付けない。
 
 **作業中**
 
@@ -204,5 +239,11 @@ GitHubの操作はエージェントに任せられます。人がやるのは�
 **秘密情報とデータ**
 
 - このリポジトリは**公開**されている。実在のお客様のデータ、メールアドレス、APIキー、管理画面のスクリーンショットは載せず、動作確認には架空のデータを使う。
-- APIキーは各自のPCの `.env` に置く（例: `NEBIUS_API_KEY=...`）。`.env` は `.gitignore` で除外済み。キーの値をチャット、コード、PRに書かない。
+- APIキーや接続情報は、リポジトリ直下の `.env` だけに置く。必要な項目は [.env.example](.env.example) にある。初回は `cp .env.example .env && chmod 600 .env` で作り、値は利用者が自分で書く。
+- worktree には `.env` をコピーせず、リンクで参照する。コピーすると、値を変えたときに古いものが残る。
+- エージェントは `.env` の中身を表示しない。値が要る処理は `node --env-file=.env` で読み込み、ログやエラーにも出さない。設定済みかどうかは、項目の有無だけで確かめる。
+- 値をチャット、コード、コミット、PR、スクリーンショットに書かない。ブラウザで動く `app/` のコードからも読まない。
+- `.env` は `.gitignore` で除外済み。`git add -f` で追加しない。
+- 誤って公開したら、消すだけで済ませず、すぐに利用者へ伝える。発行元でキーを無効にして作り直す。
+- Nebius のキーは各自のものを使う。Neo4j の接続情報を分けるときは、チャットに貼らず、パスワード管理ツールの共有機能などで渡す。
 - コミットには作者のメールアドレスが残る。実アドレスを公開しないよう、GitHubの noreply アドレスを使う。
