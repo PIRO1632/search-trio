@@ -81,6 +81,8 @@ npm run build
 
 エージェントを増やすときは `seo/agents/definitions.ts` に `name`・`model`・`system`・`schema` を定義し、`agents/index.ts` に登録します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
+画面の「AIで記事を1本作る」で作った記事は、編集画面の「段落ごとの根拠」に、見出しごとに使った店舗情報とお客様の声が並びます。AIが書いた時点で「使った」と答えた記録なので、正しさを保証するものではありません。本文を直しても変わりません。
+
 ### 記事づくりのサーバーを動かす
 
 `npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。受け付けた順に1本ずつ作り、10件まで待てます。それを超えると `429` を返します。
