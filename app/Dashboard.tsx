@@ -3,12 +3,10 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ArrowRight,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  PenLine,
   Search,
   Sparkles,
 } from 'lucide-react'
@@ -74,11 +72,6 @@ export function Opportunity() {
         </p>
         <p>「{row.missing.slice(0, 2).join('」と「')}」を記事に加えてみましょう。</p>
       </div>
-      <a className="primary" href={'#plan/' + row.id}>
-        <PenLine size={17} />
-        このテーマで記事を作成
-        <ArrowRight size={17} />
-      </a>
     </section>
   )
 }
@@ -138,13 +131,12 @@ export function Keywords() {
                 )
               })}
               <th>おすすめ施策</th>
-              <th aria-label="記事作成" />
             </tr>
           </thead>
           <tbody>
             {list.map((row) => (
               <tr key={row.id}>
-                <td>{row.writable ? <a href={'#plan/' + row.id}>{row.query}</a> : row.query}</td>
+                <td>{row.query}</td>
                 <td data-label="広告の問い合わせ">
                   <b>{row.leads}件</b>
                 </td>
@@ -154,14 +146,6 @@ export function Keywords() {
                 <td data-label="検索CTR">{row.ctr.toFixed(1)}%</td>
                 <td>
                   <span className={'tag ' + row.action}>{actions[row.action]}</span>
-                </td>
-                <td>
-                  {row.writable && (
-                    <a className="link" href={'#plan/' + row.id} aria-label={row.query + 'の記事を作成'}>
-                      記事を作成
-                      <ChevronRight size={15} />
-                    </a>
-                  )}
                 </td>
               </tr>
             ))}
@@ -182,7 +166,6 @@ export function Keywords() {
                   <td data-label="検索クリック">{fmt(row.organic)}</td>
                   <td data-label="検索CTR">{ctr(row).toFixed(1)}%</td>
                   <td />
-                  <td />
                 </tr>
               ))}
             </tfoot>
@@ -197,10 +180,7 @@ export function Keywords() {
           </div>
         )}
       </div>
-      <div className="foot">
-        2026年11月の架空データです。検索CTRは自然検索でのクリック率です。記事は、必要な情報を登録した
-        {queries.length}語で作成できます。
-      </div>
+      <div className="foot">2026年11月の架空データです。検索CTRは自然検索でのクリック率です。</div>
     </section>
   )
 }
@@ -263,10 +243,6 @@ export function Dashboard() {
             </select>
             <ChevronDown size={15} />
           </label>
-          <a className="primary" href="#new">
-            <PenLine size={16} />
-            記事を作成
-          </a>
         </div>
       </div>
       <Metrics compare={compare} />

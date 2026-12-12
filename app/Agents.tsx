@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import {
-  ArrowRight,
   ChevronRight,
   Cpu,
   X,
@@ -15,8 +14,11 @@ import { analyze, manager, review, write } from '../agents'
 import { queries } from '../ads/metrics'
 import { guide, sampleFor } from './agentGuide'
 import { ArticleProgress } from './ArticleProgress'
+import { RunControls } from './RunControls'
 import { SourcePanel, WeekPanel } from './SourcePanel'
 import { offline, type ArticleJob } from './useArticleJob'
+import { PromptEditor } from './PromptEditor'
+import { usePrompts, type Prompts } from './usePrompts'
 
 type Job = ArticleJob['job']
 function jobState(job: Job, name: string) {
@@ -32,10 +34,12 @@ function jobState(job: Job, name: string) {
   if (job?.status !== 'running') return '未確認'
   return job.demo ? '再生中' : '実行中'
 }
-function AgentCard({ agent, state }: { agent: (typeof guide)[number]; state: string }) {
+type CardProps = { agent: (typeof guide)[number]; state: string; prompts: Prompts }
+function AgentCard({ agent, state, prompts }: CardProps) {
   const { label, name, Icon, color, role, input, output, rule, model, system, schema } = agent
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, select] = useState(0)
+  const prompt = prompts.of(name)
   const active = state === '再生中' || state === '実行中'
   const StateIcon = active
     ? LoaderCircle
@@ -59,6 +63,7 @@ function AgentCard({ agent, state }: { agent: (typeof guide)[number]; state: str
             <Icon size={21} />
           </span>
           <b>{label}</b>
+          {prompt?.edited && <small className="editedMark">編集済み</small>}
         </span>
         <span className="agentRole">{role}</span>
         <span className="agentExample">
@@ -112,9 +117,21 @@ function AgentCard({ agent, state }: { agent: (typeof guide)[number]; state: str
           {tab === 2 && (
             <p>架空のデータを使った{name === analyze.name ? '週次分析' : '初回実行'}の例です。</p>
           )}
-          <pre key={tab} tabIndex={0}>
-            {tab === 0 ? system : JSON.stringify(tab === 1 ? schema : sampleFor(name), null, 2)}
-          </pre>
+          {tab === 0 && prompts.failed && (
+            <p role="alert">
+              保存されている指示文を読み込めませんでした。下は最初の指示文です。画面を再読み込みしてください。
+            </p>
+          )}
+          {prompt && (
+            <div hidden={tab !== 0}>
+              <PromptEditor label={label} prompt={prompt} change={prompts.change} />
+            </div>
+          )}
+          {!(prompt && tab === 0) && (
+            <pre key={tab} tabIndex={0}>
+              {tab === 0 ? system : JSON.stringify(tab === 1 ? schema : sampleFor(name), null, 2)}
+            </pre>
+          )}
         </section>
       </dialog>
     </section>
@@ -123,6 +140,8 @@ function AgentCard({ agent, state }: { agent: (typeof guide)[number]; state: str
 
 export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string }) {
   const { job, sources } = run
+  const prompts = usePrompts()
+  const [manual, chooseManual] = useState(true)
   const selected = sources.analyzing ?? (run.busy ? job?.queryId : (fromQuery ?? job?.queryId))
   const topic = queries.find((q) => q.id === selected) ?? queries[0]
   const current = job?.queryId === topic.id ? job : null
@@ -149,32 +168,16 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
             全体統括マネージャーと8つの専門エージェントが、記事の企画から公開後の改善までを担当します。
           </p>
         </div>
-        <a className="link" href={'#plan/' + topic.id}>
-          記事作成に戻る <ArrowRight size={15} />
-        </a>
       </div>
-      <div className="row topicPicker">
-        <label>
-          対象の検索語
-          <select
-            value={topic.id}
-            disabled={run.busy || !!sources.analyzing}
-            onChange={(e) => (location.hash = 'agents/' + e.target.value)}
-          >
-            {queries.map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.query}
-              </option>
-            ))}
-          </select>
-        </label>
-        <small>
-          {imported
-            ? '取り込んだ検索・広告データを使用' +
-              (imported.feedback && !offline ? '　前回の分析結果あり' : '')
-            : '取り込み前はサンプルの検索・広告データを使用'}
-        </small>
-      </div>
+      <ArticleProgress run={run} queryId={topic.id} idle={!manual}>
+        <RunControls run={run} topic={topic} manual={manual} choose={chooseManual} />
+      </ArticleProgress>
+      <small>
+        {imported
+          ? '取り込んだ検索・広告データを使用' +
+            (imported.feedback && !offline ? '　前回の分析結果あり' : '')
+          : '取り込み前はサンプルの検索・広告データを使用'}
+      </small>
       <SourcePanel key={topic.id} run={run} topic={topic} />
       <div className="connector" aria-hidden="true">
         <i />
@@ -183,11 +186,14 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
         <i />
       </div>
       <div className="agentGrid">
-        <AgentCard agent={lead} state={jobState(current, lead.name)} />
-        <ArticleProgress run={run} definitions queryId={topic.id} />
+        <AgentCard agent={lead} state={jobState(current, lead.name)} prompts={prompts} />
         <div className="row agentSection">
           <h2>記事の制作と校閲</h2>
-          <small>各行を選ぶと、担当と指示文を確認できます。</small>
+          <small>
+            {offline
+              ? '各行を選ぶと、担当と指示文を確認できます。'
+              : '各行を選ぶと、指示文を確認・編集できます。'}
+          </small>
         </div>
         <div className="box productionList">
           <div className="agentColumns" aria-hidden="true">
@@ -197,20 +203,27 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
             <span>状況</span>
           </div>
           {specialists.map((agent) => (
-            <AgentCard key={agent.name} agent={agent} state={jobState(current, agent.name)} />
+            <AgentCard
+              key={agent.name}
+              agent={agent}
+              state={jobState(current, agent.name)}
+              prompts={prompts}
+            />
           ))}
         </div>
         <div className="humanStep">
           <UserCheck size={20} />
-          <b>担当者が公開を判断</b>
-          <span>校閲は95点以上で重大な指摘がなければ合格。公開の承認は「公開」画面で行います。</span>
+          <b>担当者が投稿を判断</b>
+          <span>
+            校閲は95点以上で重大な指摘がなければ合格。できた記事は、編集画面で確かめてから投稿します（デモの表示です）。
+          </span>
         </div>
         <div className="row agentSection">
           <h2>公開後の改善</h2>
           <small>効果分析は自動実行されません。</small>
         </div>
         <div className="box">
-          <AgentCard agent={weekly} state={weekState} />
+          <AgentCard agent={weekly} state={weekState} prompts={prompts} />
           <WeekPanel run={run} topic={topic} />
         </div>
         <div className="loopBack">

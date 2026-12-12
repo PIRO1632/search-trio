@@ -18,8 +18,6 @@ export const postOf = ({ title, body }: Pick<Draft, 'title' | 'body'>): Post => 
 })
 export const changedSincePost = ({ title, body, post }: Draft) =>
   post?.status === 'posted' && (post.title !== title || post.body !== body)
-export const fullyGrounded = (grounds: Ground[]) =>
-  grounds.length > 0 && grounds.every((g) => g.sources.length > 0)
 
 const prefix = 'search-trio:v1:'
 export function readDrafts() {
@@ -53,22 +51,6 @@ export function writeDraft(d: Draft, remove = false) {
     return true
   } catch {
     return false
-  }
-}
-export type Mode = 'confirm' | 'auto'
-const modeKey = 'search-trio:mode'
-export function readMode(): Mode {
-  try {
-    return localStorage.getItem(modeKey) === 'auto' ? 'auto' : 'confirm'
-  } catch {
-    return 'confirm'
-  }
-}
-export function writeMode(mode: Mode) {
-  try {
-    localStorage.setItem(modeKey, mode)
-  } catch {
-    /* 覚えられなくても、選んだモードでの投稿は続けられる */
   }
 }
 export const markdown = (d: Draft) => '# ' + d.title + '\n\n' + d.body + '\n'
