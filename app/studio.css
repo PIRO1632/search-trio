@@ -193,11 +193,6 @@
   min-height: 76px;
   overflow-wrap: anywhere;
 }
-.form input:disabled {
-  background: #f4f6fa;
-  color: var(--muted);
-}
-.headingField,
 .radios,
 .radios label,
 .saved {
@@ -205,16 +200,12 @@
   align-items: center;
   gap: 10px;
 }
-.form input[type='checkbox'],
 .form input[type='radio'] {
   width: 17px;
   height: 17px;
   flex: none;
   margin: 0;
   cursor: pointer;
-}
-.form input[type='checkbox'] {
-  margin-top: 7px;
 }
 .radios {
   gap: 32px;
@@ -223,6 +214,62 @@
 .radios label {
   cursor: pointer;
   font-weight: 500;
+}
+.modes {
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.modes label {
+  flex: 1 1 220px;
+  align-items: flex-start;
+}
+.form .modes input[type='radio'] {
+  margin-top: 3px;
+}
+.modes small {
+  display: block;
+  color: var(--sub);
+  font-weight: 450;
+}
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.progress li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.progress li + li::before {
+  content: '→';
+  margin: 0 8px;
+  color: var(--muted);
+}
+.progress .done {
+  color: var(--green);
+}
+.progress .running {
+  color: var(--violet);
+  font-weight: 600;
+}
+.posting {
+  margin-bottom: 20px;
+}
+.posting .row {
+  flex-wrap: wrap;
+}
+.posting [role='status'] {
+  flex: 1 1 240px;
+}
+.posting p {
+  font-size: 13px;
 }
 .wide {
   width: 100%;
@@ -287,6 +334,9 @@
 @media (max-width: 860px) {
   .studio {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .studio > .evidence {
+    order: -1;
   }
   .editor .tools {
     flex-wrap: wrap;

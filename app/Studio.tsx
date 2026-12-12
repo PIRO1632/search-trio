@@ -13,7 +13,18 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, planFor, markdown, download, type Draft, type Ground } from '../seo/compose'
+import {
+  changedSincePost,
+  download,
+  fullyGrounded,
+  markdown,
+  postOf,
+  readMode,
+  writeMode,
+  type Draft,
+  type Ground,
+  type Mode,
+} from '../seo/compose'
 import { writeArticle } from './article'
 import type { Job } from './article'
 import { Evidence } from './Dashboard'
@@ -46,110 +57,42 @@ export function Choose() {
   )
 }
 export function Planner({ item, save }: { item: Query; save: Save }) {
-  const [plan, change] = useState(() => planFor(item.id))
-  const valid =
-    plan.title.trim() &&
-    plan.headings.some((h) => h.include) &&
-    plan.headings.every((h) => !h.include || h.label.trim())
   return (
     <>
       <div className="row titleRow">
-        <h1>記事の構成を編集</h1>
+        <h1>記事を作成</h1>
         <a className="link" href="#new">
           テーマを変更
           <ChevronRight size={14} />
         </a>
       </div>
       <div className="studio">
-        <form
-          className="box form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!valid) return
-            const article = compose(item.id, plan)
-            save(article)
-            location.hash = 'edit/' + article.id
-          }}
-        >
+        <section className="box form">
           <div className="intent">
             <b>読者が知りたいこと</b>
             {item.intent}
           </div>
-          <label>
-            記事タイトル
-            <input
-              required
-              value={plan.title}
-              onChange={(e) => change({ ...plan, title: e.target.value })}
-            />
-          </label>
-          <fieldset>
-            <legend>記事に入れる見出し</legend>
-            {plan.headings.map((h, i) => {
-              const update = (patch: Partial<typeof h>) =>
-                change({
-                  ...plan,
-                  headings: plan.headings.map((x, j) => (j === i ? { ...h, ...patch } : x)),
-                })
-              return (
-                <div className="headingField" key={i}>
-                  <input
-                    type="checkbox"
-                    aria-label={'見出し' + (i + 1) + 'を含める'}
-                    checked={h.include}
-                    onChange={() => update({ include: !h.include })}
-                  />
-                  <input
-                    aria-label={'見出し' + (i + 1)}
-                    required
-                    disabled={!h.include}
-                    value={h.label}
-                    onChange={(e) => update({ label: e.target.value })}
-                  />
-                </div>
-              )
-            })}
-          </fieldset>
-          <fieldset>
-            <legend>本文の長さ</legend>
-            <div className="radios">
-              {['標準', '短め'].map((label, i) => (
-                <label key={label}>
-                  <input
-                    type="radio"
-                    name="length"
-                    checked={+plan.compact === i}
-                    onChange={() => change({ ...plan, compact: !!i })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label>
-            店舗からのご案内 <small>任意</small>
-            <textarea
-              placeholder="記事の末尾に加える営業時間や予約方法を入力"
-              rows={2}
-              value={plan.note}
-              onChange={(e) => change({ ...plan, note: e.target.value })}
-            />
-          </label>
-          <p className="foot">
-            確認済みの文案から、選んだ段落を組み立てます。見出しの言葉を変えたら、次の画面で本文も合わせてください。
-          </p>
-          <button className="primary wide" disabled={!valid}>
-            本文を作成
-            <ArrowRight size={17} />
-          </button>
           <AiArticle queryId={item.id} save={save} />
-        </form>
+        </section>
         <Evidence item={item} />
       </div>
     </>
   )
 }
+const modes: { key: Mode; label: string; text: string }[] = [
+  {
+    key: 'confirm',
+    label: '確認モード',
+    text: 'AIが書いたら編集画面で止まります。読んでから投稿します。',
+  },
+  {
+    key: 'auto',
+    label: '自動モード',
+    text: 'AIが書いたら、そのまま投稿します。根拠のない段落があれば止まります。',
+  },
+]
 function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
+  const [mode, setMode] = useState(readMode)
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<Job>()
   const [seconds, setSeconds] = useState(0)
@@ -174,7 +117,9 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
     setError('')
     try {
       const written = await writeArticle(queryId, setJob)
-      const draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
+      const draft: Draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
+      if (mode === 'auto')
+        draft.post = fullyGrounded(written.grounds) ? postOf(written) : { status: 'held' }
       save(draft)
       // 別の画面へ移った人の操作を、編集画面への移動で中断させない
       if (shown.current) location.hash = 'edit/' + draft.id
@@ -184,16 +129,49 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
       setBusy(false)
     }
   }
-  const step = job?.steps.find((s) => s.status === 'running')?.name
+  const steps = job?.steps ?? []
+  const step = steps.find((s) => s.status === 'running')?.name
   return (
     <>
-      <button type="button" className="secondary wide" disabled={busy} onClick={start}>
+      <fieldset disabled={busy}>
+        <legend>AIが書いた記事の投稿方法</legend>
+        <div className="radios modes">
+          {modes.map(({ key, label, text }) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name="mode"
+                checked={mode === key}
+                onChange={() => {
+                  setMode(key)
+                  writeMode(key)
+                }}
+              />
+              <span>
+                {label}
+                <small>{text}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <button type="button" className="primary wide" disabled={busy} onClick={start}>
         <Sparkles size={17} />
-        AIで記事を1本作る
+        記事を作成
       </button>
       <p className="foot">
-        AIが検索語と店舗の情報から新しく書きます。この画面で編集したタイトルや見出しなどは使いません。
+        AIが検索語と店舗の情報から書きます。投稿はデモで、実際のブログには公開しません。
       </p>
+      {busy && (
+        <ol className="progress" aria-label="進み具合">
+          <Stage name="根拠を集める" status={steps.length ? 'done' : job?.status} />
+          {steps.map((s, i) => (
+            <Stage key={i} name={s.name} status={s.status} />
+          ))}
+          {mode === 'confirm' && <Stage name="人の確認" />}
+          <Stage name="投稿（デモ）" />
+        </ol>
+      )}
       <div aria-live="polite">
         {busy && (
           <p className="foot">
@@ -201,7 +179,9 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
               ? '順番待ちです'
               : step
                 ? `エージェント「${step}」が作業中`
-                : '記事の材料を集めています'}
+                : steps.length
+                  ? '次の工程に進んでいます'
+                  : '記事の材料を集めています'}
             {/* 1秒ごとの読み上げを避ける */}
             <span aria-hidden="true">（{seconds}秒）</span>
             <br />
@@ -212,13 +192,49 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
           <p className="warning">
             {error}
             <br />
-            「本文を作成」なら、確認済みの文案から記事を作れます。
+            「記事を作成」をもう一度押すと、やり直せます。
           </p>
         )}
       </div>
     </>
   )
 }
+function Stage({ name, status }: { name: string; status?: string }) {
+  return (
+    <li className={status} aria-current={status === 'running' ? 'step' : undefined}>
+      {status === 'done' && <Check size={14} aria-label="完了" />}
+      {name}
+    </li>
+  )
+}
+function Posting({ draft, save }: { draft: Draft; save: Save }) {
+  const { post } = draft
+  const changed = changedSincePost(draft)
+  return (
+    <div className="intent posting">
+      <div className="row">
+        <div role="status">
+          <b>{post?.status === 'posted' ? postedLabel(draft) : 'まだ投稿していません'}</b>
+          <p>
+            {post?.status === 'posted'
+              ? new Date(post.at).toLocaleString('ja-JP') +
+                (changed ? ' に投稿した内容と、今の下書きが違います。' : ' に投稿しました。')
+              : post?.status === 'held'
+                ? '根拠の記録がない段落があるため、自動モードでの投稿を止めました。「段落ごとの根拠」を見て内容を確かめてから投稿してください。'
+                : '内容を確かめてから投稿してください。'}
+          </p>
+        </div>
+        {(post?.status !== 'posted' || changed) && (
+          <button className="primary" onClick={() => save({ ...draft, post: postOf(draft) })}>
+            {changed ? 'もう一度投稿する' : '投稿する'}
+          </button>
+        )}
+      </div>
+      <small>デモのため、実際には公開しません。本番ではここでブログに公開します。</small>
+    </div>
+  )
+}
+const postedLabel = (d: Draft) => '投稿済み（デモ）' + (changedSincePost(d) ? '・投稿後に変更あり' : '')
 export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; persisted: boolean }) {
   const [preview, toggle] = useState(false)
   const [message, say] = useState('')
@@ -246,6 +262,7 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
       </div>
       <div className="studio">
         <section className="box form editor">
+          <Posting draft={draft} save={save} />
           <div className="row">
             <div className="segments">
               <button onClick={() => toggle(false)} aria-pressed={!preview}>
@@ -363,7 +380,7 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
           <div className="empty">
             <FileText size={38} />
             <h2>下書きはまだありません</h2>
-            <p>キーワードを選ぶと、記事の構成から本文まで作れます。</p>
+            <p>キーワードを選ぶと、AIが記事を書きます。</p>
             <a href="#new" className="link">
               テーマを選ぶ
               <ArrowRight size={16} />
@@ -377,7 +394,8 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
                 <a href={'#edit/' + d.id}>
                   <h3>{d.title || '無題の記事'}</h3>
                   <small>
-                    下書き　{fmtLength(d)}　{new Date(d.updated).toLocaleString('ja-JP')}
+                    {d.post?.status === 'posted' ? postedLabel(d) : '下書き'}　{fmtLength(d)}　
+                    {new Date(d.updated).toLocaleString('ja-JP')}
                   </small>
                 </a>
                 {remove === d.id ? (
