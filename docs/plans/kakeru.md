@@ -62,6 +62,8 @@ API キーを使うのはサーバーだけで、ブラウザには渡しませ�
 | --- | --- | --- |
 | `POST /api/articles` | `queryId`（例: `puncture`） | `id` |
 | `GET /api/articles/<id>` | なし | `status`、`steps`、`article`、`evidence` |
+| `GET /api/facts` | なし | 店舗情報ごとの `id`、`text`、`articles`（記事の数）、`sections`（段落の数） |
+| `GET /api/facts/<id>/sections` | なし | `id`、`text`、`articles`（`id`・`title`・`query`・`sections`） |
 
 - 記事づくりは時間がかかるので、`POST` はすぐに `id` を返す。画面は `GET` を1秒ごとに呼び、進み具合を表示する
 - `status` は `queued`（順番待ち）、`running`、`done`、`error` のどれか。`queued` の間、`steps` は空
@@ -100,7 +102,7 @@ npm run tunnel
 
 - `Fact` は店舗情報、`Voice` はお客様の声。`Voice` には話題を付けず、ベクトル検索で話題と結び付ける
 - `Step` には、エージェントの名前、使ったモデル、出力、かかった時間を入れる。採点結果もここに残る
-- `Section` から `Fact` をたどると、段落ごとの根拠がわかる
+- `Section` から `Fact` をたどると、段落ごとの根拠がわかる。`Fact` から `Section` をたどると、店舗情報を変えるときに見直す段落がわかる。後者は、検索語ごとに `createdAt` が最も新しい `Article` だけを対象にする
 - `Job` は記事づくりの依頼1件。`id`、`queryId`、`status`、`steps`、`result`（記事と根拠）、`error`、`createdAt` と、受け付けたサーバーを表す `server` を入れる。`steps` と `result` は JSON の文字列。`server` は API では返さない
 
 ## 変更する場所
