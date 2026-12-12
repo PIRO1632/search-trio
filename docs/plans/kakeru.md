@@ -1,0 +1,109 @@
+# Kakeru の plan: Nebius と Neo4j の連結
+
+## ゴール
+
+**検索語を選んでボタンを1回押すと、ブログ記事が1本できあがる。** 記事は Neo4j にある根拠をもとに Nebius が書き、Cloudflare Tunnel の URL から使える。
+
+それ以外の画面（ダッシュボード、分析レポートなど）は、今あるモックのままにします。
+
+## 構成
+
+```mermaid
+flowchart LR
+  B["ブラウザ"] -->|メール認証| T["Cloudflare Tunnel"]
+  T --> S["サーバー（Kakeru のPC）"]
+  S -->|画面を配信| B
+  S -->|根拠を読む・結果を保存| N[("Neo4j Aura")]
+  S -->|根拠と指示文を渡す| L["Nebius"]
+  A["エージェントの定義（Hiro）"] --> S
+```
+
+API キーを使うのはサーバーだけで、ブラウザには渡しません。
+
+ボタンを押したあとは、次の順に自動で進みます。段階の数と中身は Hiro が決めます。
+
+```text
+根拠を取り出す（Neo4j）→ 構成 → 執筆 → 採点 → 書き直し（1回）→ 保存（Neo4j）
+```
+
+## 今の状態
+
+- Nebius: 接続済み。日本語の JSON 出力を確認した
+- Neo4j Aura: 接続済み。データはまだ0件
+- アプリ: 単体の HTML。用意済みの文案を表示し、操作中に Nebius と Neo4j は呼ばない
+
+## 作るもの
+
+| 順 | 作るもの | 完了の目安 | 目標 |
+| --- | --- | --- | --- |
+| 1 | `examples/search.csv` と `graph/pages.json` を Aura に入れる | 何度実行しても重複せず、取り出した結果が `graph/results.json` と一致する | 14:05 |
+| 2 | 根拠を取り出し、仮のエージェントで記事を1本作る | 「自転車 パンク 出張修理」の記事が、コマンド1回でできる | 14:30 |
+| 3 | 画面の配信と API を1つのサーバーにまとめ、Tunnel で公開する | 別の端末で URL を開き、記事を1本作れる | 14:45 |
+| 4 | 結果を Neo4j に保存する | どの根拠を使い、どのモデルが何を書いたかを、検索語からたどれる | 15:00 |
+
+15:00 以降は不具合の修正とデモの準備だけにします。
+
+## Hiro との受け渡し
+
+エージェント1つを、次の4項目で定義します。サーバーが並び順に実行し、Nebius の呼び出しと Neo4j の読み書きを行います。
+
+| 項目 | 内容 |
+| --- | --- |
+| `name` | エージェントの名前。例: `write` |
+| `model` | 使うモデル。速さを優先するなら `openai/gpt-oss-120b`、書いたモデルと別のモデルで採点するなら `Qwen/Qwen3-30B-A3B-Instruct-2507` |
+| `system` | 指示文 |
+| `schema` | 出力の JSON Schema |
+
+エージェントには、検索語、読者の目的、広告と自然検索の数字、既存記事、足りない話題、前のエージェントの出力を渡します。
+
+## viola との受け渡し
+
+| 呼び出し | 送るもの | 返るもの |
+| --- | --- | --- |
+| `POST /api/articles` | `queryId`（例: `puncture`） | `id` |
+| `GET /api/articles/<id>` | なし | `status`、`steps`、`article`、`evidence` |
+
+- 記事づくりは時間がかかるので、`POST` はすぐに `id` を返す。画面は `GET` を1秒ごとに呼び、進み具合を表示する
+- `status` は `running`、`done`、`error` のどれか
+- `steps` は各エージェントの名前と状態、`article` は `title` と `body`（Markdown）、`evidence` は使った根拠
+- `error` のときは `seo/articles.json` の文案を表示すれば、通信が止まってもデモを続けられる
+
+## Cloudflare Tunnel
+
+Cloudflare のアカウントもドメインも要らない Quick Tunnel を使います。`cloudflared` 2026.9.2 以上が必要です。
+
+```bash
+cloudflared tunnel --url http://localhost:8787 --allowed-mail '<許可するメールアドレス>'
+```
+
+- URL を知っている人が誰でも Nebius のクレジットを使える状態を避けるため、許可したメールアドレスに届く番号でログインしてもらう
+- メールアドレスは起動時にだけ入力し、repo には書かない
+- サーバーは自分のPCの中からの接続だけを受け付け、外からは Tunnel だけを通す。記事づくりの同時実行は1本までにする
+- URL は起動のたびに変わり、稼働の保証はない。Tunnel が止まったら、デモは Kakeru のPCで `http://localhost:8787` を開いて続ける
+
+## Neo4j に入れるデータ
+
+今の [投入処理](../../graph/load.cypher) の形（広告、検索語、既存記事、話題）をそのまま使い、作った記事を加えます。
+
+```text
+(Campaign)-[:TRIGGERED]->(Query)-[:LANDS_ON]->(Page)-[:COVERS]->(Topic)
+                         (Query)-[:NEEDS]->(Topic)
+(Article)-[:FOR]->(Query)
+(Article)-[:USED]->(Topic)
+```
+
+`Article` には、本文、採点結果、使ったモデル、作った日時を入れます。
+
+## 変更する場所
+
+新しく作る `server/` と、`graph/load.cypher`、`package.json`。`app/` と `seo/` は変えません。
+
+## 決めてほしいこと
+
+- **Hiro**: エージェントの数と順番、各エージェントの `system` と `schema`。14:30 までに1つあれば、仮のエージェントと差し替えて試せる
+- **viola**: 上の API の形で画面から使えるか
+- **全員**: Tunnel のログインを許可するメールアドレス（Kakeru に直接伝える）
+
+## 範囲に入れないもの
+
+サーチコンソールや広告管理画面との接続、記事のブログへの公開、広告の配信。
