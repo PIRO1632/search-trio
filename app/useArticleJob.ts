@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { agents, retrySteps } from '../agents'
+import { agents, retrySteps, labels } from '../agents'
 import { groundsOf } from './article'
 import { useSources } from './useSources'
 import { queries } from '../ads/metrics'
@@ -172,9 +172,14 @@ export function useArticleJob(save: (draft: Draft) => void) {
           return
         }
         if (!res.ok) throw Error()
-        const { status, steps, article, evidence, error } = await res.json()
+        const { status, steps: updates, article, evidence, error } = await res.json()
         if (controller.signal.aborted) return
-        if (!validSteps(steps)) throw Error()
+        if (!validSteps(updates)) throw Error()
+        const steps = updates.map((step) => {
+          const short = step.name.replace(/（(?:書き直し|2回目)）$/u, '')
+          const key = Object.keys(labels).find((key) => labels[key] === short)
+          return key ? { ...step, name: key } : step
+        })
         if (status === 'queued' || status === 'running') {
           setJob((prev) => prev && { ...prev, status, steps })
           timer = window.setTimeout(() => poll(id, queryId), 900)

@@ -1,21 +1,40 @@
-import { passed, readReview, rejection, passingScore } from '../server/review.ts'
+import { rejection } from '../server/review.ts'
 import type { Agent } from '../server/nebius.ts'
 import { manager, plan, interview, outline, write, seo, geo, review } from '../seo/agents/definitions.ts'
 
 export { analyze, manager, write, review, seo, geo } from '../seo/agents/definitions.ts'
 export const agents = [manager, plan, interview, outline, write, seo, geo, review]
 export const retrySteps = [write, review]
-export const passScore = passingScore
+// 作成中の画面に出す名前
+export const labels: Record<string, string> = {
+  manager: '全体統括マネージャー',
+  plan: '企画',
+  seo: 'SEO対策',
+  geo: 'GEO対策',
+  interview: '取材',
+  outline: '構成',
+  write: '執筆',
+  review: '校閲',
+}
+
+export function afterReview(result: unknown, rewrites: number) {
+  const { score, blockers, fixes } = result as { score: number; blockers: string[]; fixes: string[] }
+  if (
+    !Number.isInteger(score) ||
+    score < 0 ||
+    score > 100 ||
+    !Array.isArray(blockers) ||
+    !Array.isArray(fixes)
+  ) {
+    throw new TypeError('校閲結果が不正です')
+  }
+  if (score >= 95 && blockers.length === 0) return 'human_review'
+  return rewrites === 0 ? 'rewrite' : 'hold'
+}
 
 type Section = { heading: string; text: string; sources: string[] }
 type Article = { title: string; sections: Section[] }
 type Outputs = Record<string, unknown>
-type RunStep = (
-  agent: Agent,
-  outputs: Outputs,
-  extra: { draft?: Article; issues?: string[] },
-  suffix: string,
-) => Promise<unknown>
 const present = (text: unknown): text is string => typeof text === 'string' && !!text.trim()
 
 function assertArticle(value: unknown): asserts value is Article {
@@ -63,51 +82,35 @@ export function assemble(outputs: Outputs, factIds?: ReadonlySet<string>): Artic
   return { title: seo.title, sections }
 }
 
-export function afterReview(result: unknown, rewrites: number) {
-  if (passed(readReview(result))) return 'human_review'
-  return rewrites === 0 ? 'rewrite' : 'hold'
+// お客様の声は読者の質問の記録。校閲に渡す出典だけを店舗の事実に絞る。
+export function forReview(draft: Article, voices: ReadonlySet<string>): Article {
+  return {
+    ...draft,
+    sections: draft.sections.map((s) => ({ ...s, sources: s.sources.filter((id) => !voices.has(id)) })),
+  }
 }
 
-export function validateSequence(sequence: Agent[]) {
-  const names = sequence.map((s) => s.name)
-  const pos = names.indexOf('review')
-  if (
-    pos !== -1 &&
-    (!names.includes('write') || pos !== names.length - 1 || names.lastIndexOf('write') > pos)
-  )
-    throw Error('review は write のあと、最後に置いてください')
-}
+type RunStep = (agent: Agent, outputs: Outputs) => Promise<unknown>
 
 export async function runArticleAgents(
   runStep: RunStep,
   factIds?: ReadonlySet<string>,
   prepare: (article: Article) => Article = (article) => article,
-  sequence: Agent[] = agents,
 ): Promise<Article> {
-  validateSequence(sequence)
   const outputs: Outputs = {}
-  let last: unknown
-  for (const agent of sequence) {
-    if (agent.name !== 'review') {
-      last = outputs[agent.name] = await runStep(agent, { ...outputs }, {}, '')
-      continue
-    }
-    // The reviewer, rewrite and Neo4j must see the same complete, grounded copy.
-    const raw = outputs.seo || outputs.geo ? assemble(outputs, factIds) : outputs.write
-    assertArticle(raw)
-    const draft = prepare(raw)
-    const { write: _, ...context } = outputs
-    const first = readReview(await runStep(agent, { ...context, write: draft }, {}, ''))
-    if (passed(first)) return draft
-
-    const writer = sequence.find((a) => a.name === 'write')!
-    const rewritten = await runStep(writer, context, { draft, issues: first.issues }, '（書き直し）')
-    assertArticle(rewritten)
-    const corrected = prepare(rewritten)
-    const second = readReview(await runStep(agent, { ...context, write: corrected }, {}, '（2回目）'))
-    if (!passed(second)) throw rejection(second)
-    return corrected
+  for (const agent of agents) {
+    if (agent === review) outputs.write = prepare(assemble(outputs, factIds))
+    outputs[agent.name] = await runStep(agent, { ...outputs })
   }
-  assertArticle(last)
-  return prepare(last)
+  if (afterReview(outputs.review, 0) === 'rewrite') {
+    const corrected = await runStep(write, { ...outputs })
+    assertArticle(corrected)
+    outputs.write = prepare(corrected)
+    delete outputs.review
+    const second = await runStep(review, { ...outputs })
+    if (afterReview(second, 1) === 'hold') throw rejection(second)
+  }
+  const draft = outputs.write
+  assertArticle(draft)
+  return draft
 }

@@ -24,7 +24,7 @@ export async function embed(texts: string[]): Promise<number[][]> {
   return data.map((item: { embedding: number[] }) => item.embedding)
 }
 
-export type Agent = { name: string; label?: string; model: string; system: string; schema: object }
+export type Agent = { name: string; model: string; system: string; schema: object }
 
 export async function runAgent<Output>(agent: Agent, input: unknown): Promise<Output> {
   const { choices } = await post('/chat/completions', {

@@ -13,6 +13,10 @@ import type { FactStore } from './facts.ts'
 import { neo4jJobs } from './jobs.ts'
 import type { JobStore } from './jobs.ts'
 import { createQueue } from './queue.ts'
+import { createWorkflow } from './workflow.ts'
+import { loadWorkflowConfig } from './workflow-input.ts'
+import { workflowRoutes } from './workflow-routes.ts'
+import type { WorkflowConfig } from './workflow-input.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const topics = JSON.parse(readFileSync(new URL('../graph/results.json', import.meta.url), 'utf8')) as {
@@ -63,6 +67,7 @@ export function createApp(
   create: typeof createArticle,
   store: JobStore,
   facts: FactStore,
+  publishing?: { config: WorkflowConfig; token?: string },
   compare: Analyze = (metrics) => runAgent(analyze, metrics),
 ) {
   const queue = createQueue(create, store)
@@ -110,6 +115,7 @@ export function createApp(
     }
   }
 
+  const workflow = publishing && createWorkflow(publishing.config, create)
   const app = express()
   app.disable('x-powered-by')
   app.get('/', (_req, res) => page(res, 'dist/index.html'))
@@ -128,6 +134,7 @@ export function createApp(
     if (!found) return next()
     res.json(found)
   })
+  if (workflow && publishing) app.use(workflowRoutes(workflow, publishing.token, sameOriginJson))
   app.use((_req, res) => void res.status(404).json({ error: '見つかりません。' }))
   app.use(onError)
   const server = createServer(app)
@@ -139,13 +146,34 @@ export function createApp(
         console.error('前回の続きを読み込めませんでした。次の依頼で読み直します:', error),
       )
   })
+  if (workflow)
+    server.once('listening', () => {
+      const scan = () =>
+        workflow
+          .tick(true)
+          .catch((error) => console.error('公開ワークフローの定期処理に失敗しました:', error))
+      const timer = setInterval(scan, 30_000)
+      timer.unref()
+      server.once('close', () => clearInterval(timer))
+      void scan()
+    })
   return server
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787)
   const serverId = process.env.JOB_SERVER_ID || `${hostname()}:${port}`
-  createApp(createArticle, neo4jJobs(serverId), neo4jFacts).listen(port, '127.0.0.1', () =>
+  const config = loadWorkflowConfig(
+    process.env.SEARCH_TRIO_WORKFLOW_CONFIG || root + 'examples/workflow-config.json',
+    new Set(pages.keys()),
+  )
+  const token = process.env.SEARCH_TRIO_WORKFLOW_TOKEN || undefined
+  // テスト用CMSだけなら外部に影響しない。本物のCMSにつなぐと、URLを知る人が誰でも公開できてしまう
+  const external = config.sites.some((site) => site.cms || site.research)
+  if ((external || token) && (!token || token.length < 24))
+    throw new Error('SEARCH_TRIO_WORKFLOW_TOKEN に24文字以上のアクセスキーを指定してください')
+  const publishing = { config, token }
+  createApp(createArticle, neo4jJobs(serverId), neo4jFacts, publishing).listen(port, '127.0.0.1', () =>
     console.log(`http://localhost:${port} を開いてください`),
   )
 }

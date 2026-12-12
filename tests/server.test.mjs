@@ -51,7 +51,7 @@ async function serve(
   facts = noFacts,
   compare = () => assert.fail('分析の呼び出し'),
 ) {
-  const server = createApp(create, store, facts, compare)
+  const server = createApp(create, store, facts, undefined, compare)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
@@ -388,7 +388,7 @@ test('集計の検証と復元。未処理の依頼と新規の依頼で入力�
   }
   const { post, finished } = await serve(
     t,
-    async (queryId, progress, _agents, sources) => {
+    async (queryId, progress, _research, _database, sources) => {
       jobs.push({ queryId, sources })
       return result
     },
@@ -413,7 +413,7 @@ test('再不合格は点数と保留を伝え、内部の出力や記事を返�
   t.mock.method(console, 'error', () => {})
   const { accept, finished } = await serve(t, async (_, progress) => {
     progress([{ ...step, name: 'review', score: 100, verdict: 'hold' }])
-    throw rejection({ score: 100, critical: true, issues: ['条件の不足'], valid: true })
+    throw rejection({ score: 100, blockers: ['条件の不足'], fixes: [] })
   })
   const job = await finished(await accept('puncture'))
   assert.equal(job.status, 'error')

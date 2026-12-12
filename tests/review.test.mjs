@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { createArticle } from '../server/article.ts'
 import { createQueue } from '../server/queue.ts'
 
-const write = { name: 'write', label: '執筆', model: 'writer', system: '', schema: {} }
-const review = { name: 'review', label: '校閲', model: 'reviewer', system: '', schema: {} }
-const draft = (title) => ({ title, sections: [{ heading: '料金', text: '本文', sources: ['F1'] }] })
-const pass = { score: 95, critical: false, issues: [] }
-const fail = { score: 80, critical: false, issues: ['料金の根拠がない'] }
+const prepared = [{}, {}, {}, {}] // manager、plan、interview、outline
+const draft = (title) => ({
+  title,
+  sections: [{ heading: '料金', text: '本文', sources: ['F1', 'V1'] }],
+})
+const pass = { score: 95, blockers: [], fixes: [] }
+const fail = { score: 80, blockers: [], fixes: ['料金の根拠がない'] }
 
 // Neo4j と Nebius の代わりに、決めた出力を順に返す
 function fake(t, outputs) {
@@ -22,7 +24,13 @@ function fake(t, outputs) {
     t.after(() => (before === undefined ? delete process.env[name] : (process.env[name] = before)))
     process.env[name] = value
   }
-  const rest = [...outputs]
+  const rest = [
+    ...prepared,
+    outputs[0],
+    { title: outputs[0].title, headings: ['料金'], reason: '検索意図' },
+    { question: 'いくら？', answer: '料金を確認', sources: [] },
+    ...outputs.slice(1),
+  ]
   const calls = []
   const saved = []
   t.mock.method(globalThis, 'fetch', async (url, { body }) => {
@@ -45,97 +53,44 @@ function fake(t, outputs) {
   return { calls, saved }
 }
 
-const create = (agents, onProgress) => createArticle('puncture', onProgress, agents)
+const create = (onProgress) => createArticle('puncture', onProgress)
+const eightSteps = ['全体統括マネージャー', '企画', '取材', '構成', '執筆', 'SEO対策', 'GEO対策', '校閲']
 
 test('an article that passes the first review is saved without a rewrite', async (t) => {
   const { calls, saved } = fake(t, [draft('初稿'), pass])
-  const { article, steps } = await create([write, review])
+  const { article, steps } = await create()
   assert.equal(article.title, '初稿')
-  assert.deepEqual(article.sections[0].sources, ['F1'])
+  assert.deepEqual(article.sections[0].sources, ['F1', 'V1'])
+  assert.deepEqual(calls[7].input.outputs.write.sections[0].sources, ['F1'])
   assert.deepEqual(
     steps.map((step) => step.name),
-    ['執筆', '校閲'],
+    eightSteps,
   )
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 8)
   assert.equal(saved.length, 1)
 })
 
-for (const [reason, first] of [
-  ['a low score', fail],
-  ['a critical problem', { ...fail, score: 99, critical: true }],
-])
-  test(`${reason} sends the draft and the issues back for one rewrite`, async (t) => {
-    const { calls, saved } = fake(t, [draft('初稿'), first, draft('改稿'), pass])
-    const seen = []
-    const { article } = await create([write, review], (steps) => seen.push(steps.at(-1).name))
-    assert.equal(article.title, '改稿')
-    assert.deepEqual([...new Set(seen)], ['執筆', '校閲', '執筆（書き直し）', '校閲（2回目）'])
-    assert.equal(calls[0].input.draft, undefined)
-    assert.deepEqual(calls[2].input.draft, draft('初稿'))
-    assert.deepEqual(calls[2].input.issues, first.issues)
-    assert.deepEqual(calls[3].input.outputs, { write: draft('改稿') })
-    assert.deepEqual(
-      saved[0].steps.map(({ agent, position, output }) => [agent, position, JSON.parse(output)]),
-      [
-        ['write', 0, draft('初稿')],
-        ['review', 1, first],
-        ['write', 2, draft('改稿')],
-        ['review', 3, pass],
-      ],
-    )
-  })
-
-test('an article that fails twice is not saved and the reason shows the score and issues', async (t) => {
-  const { calls, saved } = fake(t, [
-    draft('初稿'),
-    fail,
-    draft('改稿'),
-    { score: 88, critical: false, issues: ['対応地域が違う', { place: '料金', fix: '税込と書く' }] },
-  ])
-  await assert.rejects(create([write, review]), (error) => {
-    assert.match(error.message, /88点.*95点.*対応地域が違う.*料金 税込と書く/)
-    return true
-  })
-  assert.equal(calls.length, 4)
-  assert.equal(saved.length, 0)
+test('a blocker sends the draft and the review back for one rewrite', async (t) => {
+  const first = { ...pass, score: 99, blockers: ['定休日が違う'] }
+  const { calls, saved } = fake(t, [draft('初稿'), first, draft('改稿'), pass])
+  const { article, steps } = await create()
+  assert.equal(article.title, '改稿')
+  assert.deepEqual(
+    steps.map((step) => step.name),
+    [...eightSteps, '執筆（書き直し）', '校閲（2回目）'],
+  )
+  assert.deepEqual(calls[8].input.outputs.write, draft('初稿'))
+  assert.deepEqual(calls[8].input.outputs.review, first)
+  assert.equal(calls[9].input.outputs.review, undefined)
+  assert.deepEqual(
+    saved[0].steps.map((step) => step.agent),
+    ['manager', 'plan', 'interview', 'outline', 'write', 'seo', 'geo', 'review', 'write', 'review'],
+  )
 })
 
-test('a review in the wrong shape never passes', async (t) => {
-  for (const broken of [
-    null,
-    {},
-    { ...pass, score: '100' },
-    { ...pass, score: 950 },
-    { score: 100, critical: false },
-    { score: 100, issues: [] },
-    { ...pass, critical: 'false' },
-  ]) {
-    const { saved } = fake(t, [draft('初稿'), broken, draft('改稿'), broken])
-    await assert.rejects(create([write, review]), /読み取れなかった/, JSON.stringify(broken))
-    assert.equal(saved.length, 0)
-    t.mock.restoreAll()
-  }
-})
-
-test('without a review the last agent returns the article', async (t) => {
-  const polish = { ...write, name: 'polish', label: undefined }
-  const { saved } = fake(t, [draft('初稿'), draft('仕上げ')])
-  const { article, steps } = await create([write, polish])
-  assert.equal(article.title, '仕上げ')
-  assert.equal(steps[1].name, 'polish')
-  assert.equal(saved.length, 1)
-})
-
-test('a review that cannot cover the final draft stops before Nebius is called', async (t) => {
-  const { calls } = fake(t, [])
-  for (const agents of [[review], [review, write], [write, review, write]])
-    await assert.rejects(create(agents), /write のあと/)
-  assert.equal(calls.length, 0)
-})
-
-test('the queue shows why an article was rejected', async (t) => {
+test('the queue shows why an article was rejected and nothing is saved', async (t) => {
   t.mock.method(console, 'error', () => {})
-  fake(t, [draft('初稿'), fail, draft('改稿'), fail])
+  const { saved } = fake(t, [draft('初稿'), fail, draft('改稿'), fail])
   let finish
   const finished = new Promise((resolve) => (finish = resolve))
   const store = {
@@ -144,11 +99,11 @@ test('the queue shows why an article was rejected', async (t) => {
     start: async () => {},
     finish: async (_id, job) => finish(job),
   }
-  const queue = createQueue((id, onProgress) => create([write, review], onProgress), store)
-  await queue.add('puncture')
+  await createQueue((_id, onProgress) => create(onProgress), store).add('puncture')
   const job = await finished
   assert.equal(job.status, 'error')
   assert.match(job.error, /80点.*料金の根拠がない/)
   assert.deepEqual(Object.keys(job.steps[3]).sort(), ['model', 'ms', 'name', 'status'])
   assert.equal(job.article, undefined)
+  assert.equal(saved.length, 0)
 })

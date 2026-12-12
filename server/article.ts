@@ -1,16 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { articleContext, type Signals } from '../ads/signals.ts'
-import {
-  afterReview,
-  review,
-  runArticleAgents,
-  agents as defaultAgents,
-  validateSequence,
-} from '../agents/index.ts'
+import { afterReview, forReview, labels, runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
-import { readReview } from './review.ts'
-import { runAgent, type Agent } from './nebius.ts'
+import { runAgent } from './nebius.ts'
+import type { Research } from './workflow-input.ts'
 
 const read = (file: string) => readFileSync(new URL('../graph/' + file, import.meta.url), 'utf8')
 const evidenceQuery = read('evidence.cypher')
@@ -47,49 +41,62 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
 export async function createArticle(
   queryId: string,
   onProgress: (steps: Step[]) => void = () => {},
-  agents: Agent[] = defaultAgents,
+  research?: Research,
+  database?: string,
   sources?: Signals,
 ) {
-  validateSequence(agents)
   const [query] = await cypher<Record<string, unknown>>(
     `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
      RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
             properties(ad) AS ad, properties(organic) AS organic`,
     { queryId },
+    database,
   )
   if (!query) throw new Error('検索語が見つかりません: ' + queryId)
-  const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
+  const evidence = await cypher<Evidence>(evidenceQuery, { queryId }, database)
 
   const context = articleContext(query, sources)
-  const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
-  let reviews = 0
+  const factIds = new Set(evidence.flatMap((e) => e.facts.map((f) => f.id)))
+  const voices = new Set(evidence.map((e) => e.voice.id))
+  const known = [...factIds, ...voices]
   const steps: Step[] = []
   const approved = await runArticleAgents(
-    async (agent, outputs, extra, suffix) => {
-      const name = agent.label ? agent.label + suffix : agent.name
-      const step: Step = { agent: agent.name, name, model: agent.model, status: 'running' }
+    async (agent, outputs) => {
+      const again = steps.some((step) => step.agent === agent.name)
+      const suffix = !again ? '' : agent.name === 'review' ? '（2回目）' : '（書き直し）'
+      const step: Step = {
+        agent: agent.name,
+        name: (labels[agent.name] ?? agent.name) + suffix,
+        model: agent.model,
+        status: 'running',
+      }
       steps.push(step)
       onProgress(steps)
       const started = Date.now()
-      step.output = await runAgent(agent, { ...context, evidence, outputs, ...extra })
-      if (agent === review) {
-        step.verdict = afterReview(step.output, reviews++)
-        const result = readReview(step.output)
-        if (result.valid) step.score = result.score
+      const seen =
+        agent.name === 'review'
+          ? {
+              ...outputs,
+              write: forReview(outputs.write as Pick<Article, 'title' | 'sections'>, voices),
+            }
+          : outputs
+      step.output = await runAgent(agent, { ...context, ...research, evidence, outputs: seen })
+      if (agent.name === 'review') {
+        step.verdict = afterReview(step.output, again ? 1 : 0)
+        step.score = (step.output as { score: number }).score
       }
       step.ms = Date.now() - started
       step.status = 'done'
       onProgress(steps)
       return step.output
     },
-    new Set(evidence.flatMap((e) => e.facts.map((f) => f.id))),
-    ({ title, sections }) => ({
-      title,
-      sections: sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) })),
-    }),
-    agents,
+    factIds,
+    ({ title, sections }) => {
+      if (research && sections.some((section) => section.sources.some((id) => !known.includes(id))))
+        throw new Error('記事に取得していない出典IDが含まれています')
+      return { title, sections: sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) })) }
+    },
   )
-
   const { title, sections: grounded } = approved
   const article: Article = {
     id: randomUUID(),
@@ -97,10 +104,14 @@ export async function createArticle(
     body: grounded.map((s) => `## ${s.heading}\n\n${s.text}`).join('\n\n'),
     sections: grounded,
   }
-  await cypher(saveQuery, {
-    queryId,
-    article,
-    steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
-  })
+  await cypher(
+    saveQuery,
+    {
+      queryId,
+      article,
+      steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
+    },
+    database,
+  )
   return { article, evidence, steps }
 }

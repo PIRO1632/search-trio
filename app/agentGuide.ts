@@ -9,7 +9,7 @@ import {
   BrainCircuit,
   TextSearch,
 } from 'lucide-react'
-import { agents, analyze, assemble, review } from '../agents'
+import { agents, analyze, assemble, forReview, review } from '../agents'
 import example from '../seo/agents/example.json'
 
 const summaries = {
@@ -132,6 +132,9 @@ export function sampleFor(name: string) {
   const prior = Object.fromEntries(
     previous.map((a) => [a.name, outputs[a.name as keyof typeof outputs]]),
   )
-  const context = name === review.name ? { ...prior, write: assemble(prior) } : prior
+  const context =
+    name === review.name
+      ? { ...prior, write: forReview(assemble(prior), new Set(input.evidence.map((e) => e.voice.id))) }
+      : prior
   return { input: { ...input, outputs: context }, output: outputs[name as keyof typeof outputs] }
 }

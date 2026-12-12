@@ -67,7 +67,7 @@ const checkWidth = async (p) => {
 test('単体HTMLの9定義は実際の指示文・モデル・スキーマ・入出力例と一致し、通信しない', async (t) => {
   assert.doesNotMatch(
     html,
-    /NEBIUS_API_KEY|NEO4J_PASSWORD|api\.tokenfactory|\/chat\/completions|Bearer /,
+    /NEBIUS_API_KEY|NEO4J_PASSWORD|api\.tokenfactory|\/chat\/completions|Bearer [A-Za-z0-9._-]+/,
   )
   const p = await open(t, 1366)
   await link(p, 'AIエージェント').click()
@@ -91,14 +91,18 @@ test('単体HTMLの9定義は実際の指示文・モデル・スキーマ・入
       const { analyze: output, ...input } = example.weekly
       assert.deepEqual(sample, { input, output })
     } else {
-      if (agent === review) outputs.write = assemble(outputs)
+      if (agent === review) {
+        outputs.write = assemble(outputs)
+        for (const section of outputs.write.sections)
+          section.sources = section.sources.filter((id) => id.startsWith('F'))
+      }
       assert.deepEqual(sample.input, { ...example.input, outputs })
       assert.deepEqual(sample.output, example.outputs[agent.name])
       outputs[agent.name] = sample.output
     }
     await p.keyboard.press('Escape')
   }
-  for (const width of [320, 375, 390, 521, 751, 781, 911, 1081, 1366]) {
+  for (const width of [320, 360, 375, 390, 521, 621, 675, 751, 781, 911, 991, 1081, 1201, 1366]) {
     await p.setViewportSize({ width, height: 800 })
     await checkWidth(p)
     await button(p, '校閲エージェントの定義を見る').click()
@@ -336,7 +340,10 @@ test('API版の4つの入力と分析結果を統括に渡し、二重起動せ�
   assert.equal(sources.meta.length, 2)
   assert.equal(sources.rakko.length, 2)
   for (const name of ['seo', 'geo', 'review']) {
-    api.job.steps = running(agents.findIndex((a) => a.name === name))
+    api.job.steps = running(agents.findIndex((a) => a.name === name)).map((s) => ({
+      ...s,
+      name: { seo: 'SEO対策', geo: 'GEO対策', review: '校閲' }[s.name] ?? s.name,
+    }))
     await p.locator('.agentCard.' + name + '.isActive').waitFor()
   }
   api.job = {

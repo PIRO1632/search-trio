@@ -40,6 +40,7 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
           job.steps = steps.map(publicStep)
         },
         undefined,
+        undefined,
         sources,
       )
       const { title, body, sections } = article

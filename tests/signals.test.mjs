@@ -87,7 +87,15 @@ test('統括が受け取る数値から、SEOとGEOを反映した校閲対象�
     assert.deepEqual(input.organic, sources.gsc.current)
     assert.deepEqual(input.feedback, feedback)
     if (name !== 'manager') assert.deepEqual(input.outputs.manager, example.outputs.manager)
-    if (name === 'review') assert.deepEqual(input.outputs.write, candidate)
+    if (name === 'review') {
+      assert.deepEqual(input.outputs.write, {
+        title: candidate.title,
+        sections: candidate.sections.map((s) => ({
+          ...s,
+          sources: s.sources.filter((id) => id.startsWith('F')),
+        })),
+      })
+    }
     return Response.json({
       choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(example.outputs[name]) } }],
     })
@@ -96,6 +104,7 @@ test('統括が受け取る数値から、SEOとGEOを反映した校閲対象�
   const output = await createArticle(
     example.queryId,
     (steps) => progress.push(steps.at(-1).status),
+    undefined,
     undefined,
     {
       ...sources,

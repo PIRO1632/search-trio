@@ -227,7 +227,7 @@
     font-size: 11px;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 670px) {
   .navRunning {
     left: calc(50% + 3px);
     top: 5px;

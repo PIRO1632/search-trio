@@ -22,7 +22,7 @@ test('記事は8工程、週次分析は別。9定義をJSONにしてサーバ�
     ['manager', 'plan', 'interview', 'outline', 'write', 'seo', 'geo', 'review'],
   )
   assert.equal(analyze.name, 'analyze')
-  assert.notEqual(review.model, write.model)
+  assert.equal(review.model, 'openai/gpt-oss-120b')
   for (const agent of [...agents, analyze]) {
     assert.deepEqual(Object.keys(agent).sort(), ['model', 'name', 'schema', 'system'])
     assert.deepEqual(JSON.parse(JSON.stringify(agent)), agent)
@@ -85,21 +85,21 @@ test('執筆単独でも校閲後でも題名と根拠付きの節が残る。�
 test('95点が境界。重大な指摘があれば高得点でも1回だけ書き直し、再不合格は保留', () => {
   const low = {
     score: 94,
-    critical: false,
-    issues: ['見積もりの確認方法を加える'],
+    blockers: [],
+    fixes: ['見積もりの確認方法を加える'],
     title: '',
     sections: [],
   }
-  const unsafe = { ...low, score: 100, critical: true, issues: ['金額を削除する'] }
+  const unsafe = { ...low, score: 100, blockers: ['事実と異なる'], fixes: ['金額を削除する'] }
   for (const result of [low, unsafe]) {
     assert.equal(afterReview(result, 0), 'rewrite')
     assert.equal(afterReview(result, 1), 'hold')
   }
   assert.equal(afterReview({ ...outputs.review, score: 95 }, 1), 'human_review')
   for (const score of [-1, 101, 99.5, '95', null]) {
-    assert.equal(afterReview({ ...outputs.review, score }, 0), 'rewrite')
+    assert.throws(() => afterReview({ ...outputs.review, score }, 0), TypeError)
   }
-  assert.equal(afterReview({ score: 100 }, 1), 'hold')
+  assert.throws(() => afterReview({ score: 100 }, 1), TypeError)
 })
 
 test('週次の比較例は同じ検索語・同じページ。クリック減と順位悪化で再企画', () => {
@@ -113,9 +113,9 @@ test('週次の比較例は同じ検索語・同じページ。クリック減�
 
 test('差し戻し時だけ執筆と校閲をもう一度実行し、古い採点を再校閲に渡さない', async () => {
   const calls = []
-  const fail = { score: 94, critical: false, issues: ['定休日を確認する'], title: '', sections: [] }
+  const fail = { score: 94, blockers: [], fixes: ['定休日を確認する'], title: '', sections: [] }
   const correction = { ...assemble(outputs), title: '修正済み' }
-  const result = await runArticleAgents(async ({ name }, previous, extra) => {
+  const result = await runArticleAgents(async ({ name }, previous) => {
     calls.push(name)
     if (name === 'review') {
       assert.ok(!Object.hasOwn(previous, 'review'))
@@ -124,9 +124,8 @@ test('差し戻し時だけ執筆と校閲をもう一度実行し、古い採�
       return initial ? fail : outputs.review
     }
     if (calls.length === agents.length + 1) {
-      assert.deepEqual(extra.issues, fail.issues)
-      assert.deepEqual(extra.draft, assemble(outputs))
-      assert.equal(previous.write, undefined)
+      assert.deepEqual(previous.review, fail)
+      assert.deepEqual(previous.write, assemble(outputs))
       return correction
     }
     return outputs[name]
@@ -149,10 +148,11 @@ test('初回合格で終了。再校閲でも重大な誤りがある場合は�
   await assert.rejects(
     runArticleAgents(async ({ name }) => {
       calls++
-      if (name === 'review') return { ...outputs.review, critical: true, issues: ['定休日が資料と違う'] }
+      if (name === 'review')
+        return { ...outputs.review, blockers: ['事実と異なる'], fixes: ['定休日が資料と違う'] }
       return outputs[name]
     }),
-    /保存しませんでした/,
+    /保存を保留/,
   )
   assert.equal(calls, agents.length + 2)
 })
