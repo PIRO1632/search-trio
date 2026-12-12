@@ -139,6 +139,17 @@
   color: #7a4b00;
   margin: 8px 0 0;
 }
+.impact {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.impact h3 {
+  margin-top: 18px;
+}
+.impact p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
 .intent {
   display: flex;
   gap: 7px;

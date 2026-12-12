@@ -112,7 +112,7 @@ for (const [i, r] of rows.entries())
   })
 test('responsive pages', async (t) => {
   const p = await open(t)
-  for (const width of [320, 390, 728, 800, 945, 1280]) {
+  for (const width of [320, 376, 390, 440, 728, 781, 800, 945, 1001, 1101, 1280]) {
     await p.setViewportSize({ width, height: 850 })
     for (const route of ['home', 'report/all', 'plan/puncture', 'new', 'drafts']) {
       await p.goto(url + '#' + route)
@@ -244,4 +244,61 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.getByRole('button', { name: '本文を作成' }).click()
   await page.locator('.editor textarea').waitFor()
   assert.equal(await page.locator('.grounds').count(), 0)
+})
+
+test('facts lead to the sections written from them', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
+  t.after(() => page.close())
+  page.setDefaultTimeout(4500)
+  const html = await readFile(new URL(url), 'utf8')
+  const facts = [
+    { id: 'F3', text: '出張料は1,100円。', articles: 1, sections: 2 },
+    { id: 'F4', text: '使われていない情報。', articles: 0, sections: 0 },
+  ]
+  const article = {
+    id: 'a1',
+    title: '出張修理の記事',
+    query: '自転車 パンク 出張修理',
+    sections: [
+      { heading: '出張料', text: '出張料の本文' },
+      { heading: 'まとめ', text: 'まとめの本文' },
+    ],
+  }
+  const replies = {
+    '/api/facts': { json: facts },
+    '/api/facts/F3/sections': { json: { ...facts[0], articles: [article] } },
+    '/api/facts/F4/sections': { json: { ...facts[1], articles: [] } },
+    '/api/facts/F99/sections': { status: 404, json: { error: '見つかりません。' } },
+  }
+  const calls = []
+  await page.route('http://localhost/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
+    calls.push(pathname)
+    return route.fulfill(replies[pathname])
+  })
+  await page.goto('http://localhost/')
+  await page.locator('.metric').first().waitFor()
+  assert.deepEqual(calls, [])
+
+  const main = page.locator('main')
+  await page.getByRole('link', { name: '店舗情報', exact: true }).click()
+  await page.getByText('1記事・2段落').waitFor()
+  assert.match(await main.innerText(), /使われていない情報。[^]*記録なし/)
+  await page.getByText(facts[0].text).click()
+  await page.getByText('1本の記事の2段落に、この情報を使った記録があります。').waitFor()
+  const shown = await main.innerText()
+  for (const text of [facts[0].text, article.title, article.query, '出張料の本文', 'まとめの本文'])
+    assert.ok(shown.includes(text), text)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+
+  await page.goto('http://localhost/#facts/F4')
+  await page.getByText('この情報を使った記録のある段落はありません。').waitFor()
+  await page.goto('http://localhost/#facts/F99')
+  await page.getByText('見つかりません。').waitFor()
+  replies['/api/facts'] = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
+  await page.goto('http://localhost/#facts')
+  await page.getByText('サーバーにつながりませんでした。').waitFor()
+  await page.goto(url + '#facts')
+  await page.getByText('サーバーにつながりませんでした。').waitFor()
 })

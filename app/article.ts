@@ -1,3 +1,4 @@
+import { ApiError, call, messageOf } from './api'
 import type { Ground } from '../seo/compose'
 
 type Source = { id: string; text: string }
@@ -11,16 +12,6 @@ export type Job = {
   }
   evidence?: { facts: Source[]; voice: Source }[]
   error?: string
-}
-
-// fetch や JSON の例外は英語なので、画面にそのまま出せる文と見分ける
-class ApiError extends Error {}
-
-async function call<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(15_000) })
-  const body = await response.json()
-  if (!response.ok) throw new ApiError(body.error)
-  return body
 }
 
 function groundsOf({ article, evidence = [] }: Job): Ground[] {
@@ -53,8 +44,6 @@ export async function writeArticle(queryId: string, onProgress: (job: Job) => vo
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
   } catch (error) {
-    throw new Error(
-      (error instanceof ApiError && error.message) || 'AIのサーバーにつながりませんでした。',
-    )
+    throw new Error(messageOf(error, 'AIのサーバーにつながりませんでした。'))
   }
 }

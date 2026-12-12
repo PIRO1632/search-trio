@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, X } from 'lucide-react'
+import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, Store, X } from 'lucide-react'
 import { Dashboard } from './Dashboard'
+import { FactImpact, Facts } from './Facts'
 import { Reports } from './Reports'
 import { Choose, Planner, Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
@@ -13,6 +14,7 @@ const navigation = [
   { key: 'home', label: 'ダッシュボード', Icon: LayoutDashboard },
   { key: 'report', label: '分析レポート', Icon: ChartNoAxesCombined },
   { key: 'drafts', label: '記事一覧', Icon: FileText },
+  { key: 'facts', label: '店舗情報', Icon: Store },
 ]
 function App() {
   const [hash, navigate] = useState(location.hash)
@@ -22,8 +24,8 @@ function App() {
   const [page, id] = hash.slice(1).split('/')
   const active = ['drafts', 'edit', 'plan', 'new'].includes(page)
     ? 'drafts'
-    : page === 'report'
-      ? 'report'
+    : page === 'report' || page === 'facts'
+      ? page
       : 'home'
   const query = queries.find((q) => q.id === id)
   const draft = items.find((d) => d.id === id)
@@ -93,6 +95,12 @@ function App() {
         )}
         {page === 'report' ? (
           <Reports tab={id} />
+        ) : page === 'facts' ? (
+          id ? (
+            <FactImpact key={id} id={id} />
+          ) : (
+            <Facts />
+          )
         ) : page === 'new' ? (
           <Choose />
         ) : page === 'plan' && query ? (
