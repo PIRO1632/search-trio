@@ -45,7 +45,7 @@ API キーを使うのはサーバーだけで、ブラウザには渡しませ�
 
 ## Hiro との受け渡し
 
-エージェント1つを、次の4項目で定義します。サーバーが並び順に実行し、Nebius の呼び出しと Neo4j の読み書きを行います。
+エージェント1つを、[agents/index.ts](../../agents/index.ts) に次の4項目で定義します。サーバーが並び順に実行し、Nebius の呼び出しと Neo4j の読み書きを行います。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -54,7 +54,7 @@ API キーを使うのはサーバーだけで、ブラウザには渡しませ�
 | `system` | 指示文 |
 | `schema` | 出力の JSON Schema |
 
-エージェントには、検索語、読者の目的、広告と自然検索の数字、既存記事、足りない話題、前のエージェントの出力を渡します。
+エージェントには、検索語、読者の目的、広告と自然検索の数字、既存記事、足りない話題、前のエージェントの出力を渡します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返します。
 
 ## viola との受け渡し
 
@@ -88,15 +88,19 @@ cloudflared tunnel --url http://localhost:8787 --allowed-mail '<許可するメ�
 ```text
 (Campaign)-[:TRIGGERED]->(Query)-[:LANDS_ON]->(Page)-[:COVERS]->(Topic)
                          (Query)-[:NEEDS]->(Topic)
+(Fact)-[:ABOUT]->(Topic)
 (Article)-[:FOR]->(Query)
-(Article)-[:USED]->(Topic)
+(Article)-[:MADE_BY]->(Step)
+(Article)-[:HAS]->(Section)-[:BASED_ON]->(Fact または Voice)
 ```
 
-`Article` には、本文、採点結果、使ったモデル、作った日時を入れます。
+- `Fact` は店舗情報、`Voice` はお客様の声。`Voice` には話題を付けず、ベクトル検索で話題と結び付ける
+- `Step` には、エージェントの名前、使ったモデル、出力、かかった時間を入れる。採点結果もここに残る
+- `Section` から `Fact` をたどると、段落ごとの根拠がわかる
 
 ## 変更する場所
 
-新しく作る `server/` と、`graph/load.cypher`、`package.json`。`app/` と `seo/` は変えません。
+新しく作る `server/` と、`graph/`、`scripts/`、`package.json`。`agents/` は見本だけを置き、中身は Hiro が書きます。`app/` と `seo/` は変えません。
 
 ## 決めてほしいこと
 

@@ -69,7 +69,17 @@ npm run build
 
 ### Neo4j Aura にデータを入れる
 
-`.env` に `NEO4J_URI`・`NEO4J_USERNAME`・`NEO4J_PASSWORD`・`NEO4J_DATABASE` を書き、`npm run seed` を実行します。何度実行しても重複しません。検索語、広告、既存記事、話題だけを更新し、それ以外のデータは変えません。
+`.env` に `NEO4J_URI`・`NEO4J_USERNAME`・`NEO4J_PASSWORD`・`NEO4J_DATABASE`・`NEBIUS_API_KEY` を書き、`npm run seed` を実行します。何度実行しても重複しません。検索語、広告、既存記事、話題、店舗情報、お客様の声だけを更新し、それ以外のデータは変えません。
+
+### AIで記事を1本作る
+
+`npm run seed` のあとで `npm run article -- puncture` を実行します。`puncture` は [分析結果](graph/results.json) の `id` です。
+
+1. Neo4j から根拠を集めます。店舗情報は話題とのつながりで、お客様の声は意味の近さで探します。
+2. [agents/index.ts](agents/index.ts) のエージェントを上から順に Nebius で動かします。各エージェントには、`query`（検索語）、`intent`（読者の目的）、`page`（既存記事）、`ad` と `organic`（広告と自然検索の数字）、`evidence`（根拠。足りない話題は `missing` が `true`）、`outputs`（前のエージェントの出力）を渡します。
+3. 記事を Neo4j に保存し、段落ごとに使った根拠とつなぎます。
+
+エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
 ### 分析から記事作成へ渡すデータ
 
