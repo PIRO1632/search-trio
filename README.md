@@ -81,6 +81,23 @@ npm run build
 
 エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
+### 記事づくりのサーバーを動かす
+
+`npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。同時に作れるのは1本です。
+
+```sh
+curl -H 'content-type: application/json' -d '{"queryId":"puncture"}' http://localhost:8787/api/articles
+curl http://localhost:8787/api/articles/<返ってきたid>
+```
+
+`status` が `running` から `done` に変わると、`article` に記事、`evidence` に使った根拠が入ります。`error` のときは `error` に理由が入ります。作成中の記事と結果は、サーバーを止めると消えます。
+
+ほかの端末から使うときは、サーバーを動かしたまま別のターミナルで次を実行します。`cloudflared` 2026.9.2以上が必要です。表示されたURLは、指定したメールアドレスでログインした人だけが使えます。複数のアドレスはカンマで区切ります。
+
+```sh
+TUNNEL_MAILS='<許可するメールアドレス>' npm run tunnel
+```
+
 ### 分析から記事作成へ渡すデータ
 
 [検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
