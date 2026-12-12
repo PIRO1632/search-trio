@@ -89,7 +89,7 @@ export async function createArticle(
     reviewed = true
     const first = readReview(output)
     if (passed(first)) continue
-    await run(writer, '（書き直し）', { draft: outputs.write, issues: first.issues })
+    await run(writer, '（書き直し）', { outputs: { ...outputs } })
     const second = readReview(await run(agent, '（2回目）'))
     if (!passed(second)) throw rejection(second)
   }
