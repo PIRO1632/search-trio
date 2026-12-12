@@ -23,9 +23,13 @@ const license = (
     ),
   )
 ).join('\n')
+// 1つの HTML だけで開けるように、画像も中に埋め込む
+const favicon =
+  'data:image/svg+xml;base64,' + (await readFile('app/favicon.svg')).toString('base64')
 const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Search Trio｜ダッシュボード</title>
+<link rel="icon" type="image/svg+xml" href="${favicon}">
 <style>${css}</style></head><body><div id="root"></div>
 <script>${js}</script><!-- ${license.replaceAll('--', '—')} --></body></html>`
 await mkdir('dist', { recursive: true })
