@@ -67,7 +67,8 @@ API キーを使うのはサーバーだけで、ブラウザには渡しませ�
 - `status` は `queued`（順番待ち）、`running`、`done`、`error` のどれか。`queued` の間、`steps` は空
 - 受け付けた順に1本ずつ作る。待てるのは10件までで、超えると `POST` が `429` と `error`（画面に出せる日本語の文）を返す
 - 結果は Neo4j に残るので、サーバーを起動し直しても同じ `id` で取り出せる
-- `steps` は各エージェントの名前と状態、`article` は `title` と `body`（Markdown）、`evidence` は使った根拠
+- `steps` は各エージェントの名前と状態、`article` は `title` と `body`（Markdown）と `sections`、`evidence` は集めた根拠
+- `article.sections[].sources` は段落に使った根拠の `id`。画面は `evidence` の文と合わせ、下書きの `grounds`（任意の項目）に保存して、編集画面に見出しごとに並べる
 - `error` のときは `seo/articles.json` の文案を表示すれば、通信が止まってもデモを続けられる
 
 ## Cloudflare Tunnel
