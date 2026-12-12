@@ -15,11 +15,9 @@ import {
 import { actions, queries, type Query } from '../ads/metrics'
 import {
   changedSincePost,
-  compose,
   download,
   fullyGrounded,
   markdown,
-  planFor,
   postOf,
   readMode,
   writeMode,
@@ -59,104 +57,23 @@ export function Choose() {
   )
 }
 export function Planner({ item, save }: { item: Query; save: Save }) {
-  const [plan, change] = useState(() => planFor(item.id))
-  const valid =
-    plan.title.trim() &&
-    plan.headings.some((h) => h.include) &&
-    plan.headings.every((h) => !h.include || h.label.trim())
   return (
     <>
       <div className="row titleRow">
-        <h1>記事の構成を編集</h1>
+        <h1>記事を作成</h1>
         <a className="link" href="#new">
           テーマを変更
           <ChevronRight size={14} />
         </a>
       </div>
       <div className="studio">
-        <form
-          className="box form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!valid) return
-            const article = compose(item.id, plan)
-            save(article)
-            location.hash = 'edit/' + article.id
-          }}
-        >
+        <section className="box form">
           <div className="intent">
             <b>読者が知りたいこと</b>
             {item.intent}
           </div>
-          <label>
-            記事タイトル
-            <input
-              required
-              value={plan.title}
-              onChange={(e) => change({ ...plan, title: e.target.value })}
-            />
-          </label>
-          <fieldset>
-            <legend>記事に入れる見出し</legend>
-            {plan.headings.map((h, i) => {
-              const update = (patch: Partial<typeof h>) =>
-                change({
-                  ...plan,
-                  headings: plan.headings.map((x, j) => (j === i ? { ...h, ...patch } : x)),
-                })
-              return (
-                <div className="headingField" key={i}>
-                  <input
-                    type="checkbox"
-                    aria-label={'見出し' + (i + 1) + 'を含める'}
-                    checked={h.include}
-                    onChange={() => update({ include: !h.include })}
-                  />
-                  <input
-                    aria-label={'見出し' + (i + 1)}
-                    required
-                    disabled={!h.include}
-                    value={h.label}
-                    onChange={(e) => update({ label: e.target.value })}
-                  />
-                </div>
-              )
-            })}
-          </fieldset>
-          <fieldset>
-            <legend>本文の長さ</legend>
-            <div className="radios">
-              {['標準', '短め'].map((label, i) => (
-                <label key={label}>
-                  <input
-                    type="radio"
-                    name="length"
-                    checked={+plan.compact === i}
-                    onChange={() => change({ ...plan, compact: !!i })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label>
-            店舗からのご案内 <small>任意</small>
-            <textarea
-              placeholder="記事の末尾に加える営業時間や予約方法を入力"
-              rows={2}
-              value={plan.note}
-              onChange={(e) => change({ ...plan, note: e.target.value })}
-            />
-          </label>
-          <p className="foot">
-            確認済みの文案から、選んだ段落を組み立てます。見出しの言葉を変えたら、次の画面で本文も合わせてください。
-          </p>
-          <button className="primary wide" disabled={!valid}>
-            本文を作成
-            <ArrowRight size={17} />
-          </button>
           <AiArticle queryId={item.id} save={save} />
-        </form>
+        </section>
         <Evidence item={item} />
       </div>
     </>
@@ -224,8 +141,6 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
               <input
                 type="radio"
                 name="mode"
-                // フォームに属すると、ここで Enter を押したときに「本文を作成」が動いてしまう
-                form=""
                 checked={mode === key}
                 onChange={() => {
                   setMode(key)
@@ -240,12 +155,12 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
           ))}
         </div>
       </fieldset>
-      <button type="button" className="secondary wide" disabled={busy} onClick={start}>
+      <button type="button" className="primary wide" disabled={busy} onClick={start}>
         <Sparkles size={17} />
-        記事を投稿
+        記事を作成
       </button>
       <p className="foot">
-        AIが検索語と店舗の情報から新しく書きます。この画面で編集したタイトルや見出しなどは使いません。投稿はデモで、実際のブログには公開しません。
+        AIが検索語と店舗の情報から書きます。投稿はデモで、実際のブログには公開しません。
       </p>
       {busy && (
         <ol className="progress" aria-label="進み具合">
@@ -277,7 +192,7 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
           <p className="warning">
             {error}
             <br />
-            「本文を作成」なら、確認済みの文案から記事を作れます。
+            「記事を作成」をもう一度押すと、やり直せます。
           </p>
         )}
       </div>
@@ -465,7 +380,7 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
           <div className="empty">
             <FileText size={38} />
             <h2>下書きはまだありません</h2>
-            <p>キーワードを選ぶと、記事の構成から本文まで作れます。</p>
+            <p>キーワードを選ぶと、AIが記事を書きます。</p>
             <a href="#new" className="link">
               テーマを選ぶ
               <ArrowRight size={16} />
