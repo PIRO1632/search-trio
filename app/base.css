@@ -152,8 +152,8 @@ nav a,
 }
 nav {
   height: 100%;
-  margin-left: clamp(32px, 5vw, 85px);
-  gap: clamp(12px, 2.5vw, 45px);
+  margin-left: clamp(24px, 3vw, 60px);
+  gap: clamp(12px, 2vw, 32px);
 }
 nav a {
   height: 100%;
