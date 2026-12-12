@@ -12,6 +12,7 @@ import { resolve } from 'node:path'
 import { analyze } from '../agents/index.ts'
 import type { createArticle, Step } from './article.ts'
 import { runAgent } from './nebius.ts'
+import { passed, readReview } from './review.ts'
 import { publishToCms } from './workflow-cms.ts'
 import type { Edition, Publication } from './workflow-cms.ts'
 import { decide, intake } from './workflow-input.ts'
@@ -199,20 +200,21 @@ export function createWorkflow(
             steps: steps.map(({ name, model, status, ms }) => ({ name, model, status, ms })),
           })
         },
-        research,
-        site.cms?.neo4jDatabase,
+        { research, database: site.cms?.neo4jDatabase },
       )
-      const verdict = steps
-        .slice()
-        .reverse()
-        .find((step) => step.agent === 'review')?.output as { score?: number } | undefined
+      const verdict = readReview(
+        steps
+          .slice()
+          .reverse()
+          .find((step) => step.agent === 'review')?.output,
+      )
       const sources = [...new Set(article.sections.flatMap((section) => section.sources))]
-      if (!Number.isInteger(verdict?.score) || (verdict?.score ?? 0) < site.minScore || !sources.length)
+      if (!passed(verdict) || verdict.score < site.minScore || !sources.length)
         return block(run, '校閲の合格点または本文の出典を確認できませんでした。', 'generation')
       const edition = {
         title: article.title,
         body: article.body,
-        score: verdict!.score!,
+        score: verdict.score,
         sources,
         revision: hash([run.id, article.id, article.title, article.body, sources]),
       }

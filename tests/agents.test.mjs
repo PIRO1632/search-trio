@@ -3,15 +3,23 @@ import { test } from 'node:test'
 import shop from '../graph/shop.json' with { type: 'json' }
 import rows from '../graph/results.json' with { type: 'json' }
 import example from '../seo/agents/example.json' with { type: 'json' }
-import { afterReview, agents, analyze, review, write, runArticleAgents } from '../agents/index.ts'
+import {
+  afterReview,
+  agents,
+  assemble,
+  analyze,
+  review,
+  write,
+  runArticleAgents,
+} from '../agents/index.ts'
 
 const row = rows.find((row) => row.id === example.queryId)
 const { input, outputs, weekly } = example
 
-test('記事は5工程、週次分析は別。6定義をJSONにしてサーバーに渡せる', () => {
+test('記事は8工程、週次分析は別。9定義をJSONにしてサーバーに渡せる', () => {
   assert.deepEqual(
     agents.map((a) => a.name),
-    ['plan', 'interview', 'outline', 'write', 'review'],
+    ['manager', 'plan', 'interview', 'outline', 'write', 'seo', 'geo', 'review'],
   )
   assert.equal(analyze.name, 'analyze')
   for (const agent of [...agents, analyze]) {
@@ -49,10 +57,22 @@ test('Neo4jの出力例から、話題・店舗の事実・読者の声を各節
 })
 
 test('執筆単独でも校閲後でも題名と根拠付きの節が残る。料金と水曜定休を保つ', () => {
-  for (const agent of [write, review]) {
-    const output = outputs[agent.name]
-    assert.equal(output.title, outputs.write.title)
-    assert.deepEqual(output.sections, outputs.write.sections)
+  const candidate = assemble(outputs)
+  assert.equal(candidate.title, outputs.seo.title)
+  assert.deepEqual(
+    candidate.sections.slice(1).map((s) => s.heading),
+    outputs.seo.headings,
+  )
+  assert.deepEqual(
+    candidate.sections.slice(1).map((s) => s.text),
+    outputs.write.sections.map((s) => s.text),
+  )
+  assert.deepEqual(candidate.sections[0], {
+    heading: outputs.geo.question,
+    text: outputs.geo.answer,
+    sources: ['F1', 'F3'],
+  })
+  for (const output of [outputs.write, candidate]) {
     const body = output.sections.map((s) => '## ' + s.heading + '\\n\\n' + s.text).join('\\n\\n')
     assert.match(body, /3km以内で1,100円、3kmを超えて8km以内で2,200円/)
     assert.match(body, /水曜日は定休日/)
@@ -62,17 +82,23 @@ test('執筆単独でも校閲後でも題名と根拠付きの節が残る。�
 })
 
 test('95点が境界。重大な指摘があれば高得点でも1回だけ書き直し、再不合格は保留', () => {
-  const low = { score: 94, blockers: [], fixes: ['見積もりの確認方法を加える'], title: '', sections: [] }
-  const unsafe = { ...low, score: 100, blockers: ['広告費を修理料金と誤記'], fixes: ['金額を削除する'] }
+  const low = {
+    score: 94,
+    critical: false,
+    issues: ['見積もりの確認方法を加える'],
+    title: '',
+    sections: [],
+  }
+  const unsafe = { ...low, score: 100, critical: true, issues: ['金額を削除する'] }
   for (const result of [low, unsafe]) {
     assert.equal(afterReview(result, 0), 'rewrite')
     assert.equal(afterReview(result, 1), 'hold')
   }
   assert.equal(afterReview({ ...outputs.review, score: 95 }, 1), 'human_review')
   for (const score of [-1, 101, 99.5, '95', null]) {
-    assert.throws(() => afterReview({ ...outputs.review, score }, 0), TypeError)
+    assert.equal(afterReview({ ...outputs.review, score }, 0), 'rewrite')
   }
-  assert.throws(() => afterReview({ score: 100 }, 0), TypeError)
+  assert.equal(afterReview({ score: 100 }, 1), 'hold')
 })
 
 test('週次の比較例は同じ検索語・同じページ。クリック減と順位悪化で再企画', () => {
@@ -86,21 +112,26 @@ test('週次の比較例は同じ検索語・同じページ。クリック減�
 
 test('差し戻し時だけ執筆と校閲をもう一度実行し、古い採点を再校閲に渡さない', async () => {
   const calls = []
-  const fail = { score: 94, blockers: [], fixes: ['定休日を確認する'], title: '', sections: [] }
-  await runArticleAgents(async ({ name }, previous) => {
+  const fail = { score: 94, critical: false, issues: ['定休日を確認する'], title: '', sections: [] }
+  const correction = { ...assemble(outputs), title: '修正済み' }
+  const result = await runArticleAgents(async ({ name }, previous, extra) => {
     calls.push(name)
     if (name === 'review') {
       assert.ok(!Object.hasOwn(previous, 'review'))
-      assert.equal(previous.write, outputs.write)
-      return calls.length === 5 ? fail : outputs.review
+      const initial = calls.length === agents.length
+      assert.deepEqual(previous.write, initial ? assemble(outputs) : correction)
+      return initial ? fail : outputs.review
     }
-    if (calls.length === 6) {
-      assert.equal(previous.review, fail)
-      assert.equal(previous.write, outputs.write)
+    if (calls.length === agents.length + 1) {
+      assert.deepEqual(extra.issues, fail.issues)
+      assert.deepEqual(extra.draft, assemble(outputs))
+      assert.equal(previous.write, undefined)
+      return correction
     }
     return outputs[name]
   })
-  assert.deepEqual(calls, ['plan', 'interview', 'outline', 'write', 'review', 'write', 'review'])
+  assert.equal(result, correction)
+  assert.deepEqual(calls, [...agents.map((a) => a.name), 'write', 'review'])
 })
 
 test('初回合格で終了。再校閲でも重大な誤りがある場合は保存前に止める', async () => {
@@ -117,17 +148,38 @@ test('初回合格で終了。再校閲でも重大な誤りがある場合は�
   await assert.rejects(
     runArticleAgents(async ({ name }) => {
       calls++
-      if (name === 'review') return { ...outputs.review, blockers: ['定休日が資料と違う'] }
+      if (name === 'review') return { ...outputs.review, critical: true, issues: ['定休日が資料と違う'] }
       return outputs[name]
     }),
-    /保存を保留/,
+    /保存しませんでした/,
   )
-  assert.equal(calls, 7)
+  assert.equal(calls, agents.length + 2)
 })
 
 test('校閲結果の転記に誤りがあっても、保存するのは採点の対象になった原稿', async () => {
   const approved = await runArticleAgents(async ({ name }) =>
     name === 'review' ? { ...outputs.review, title: '転記ミス' } : outputs[name],
   )
-  assert.deepEqual(approved, outputs.write)
+  assert.deepEqual(approved, assemble(outputs))
+})
+
+test('SEOの節数が違う場合やGEOに架空の出典がある場合は校閲前に止まる。根拠なしの回答は載せない', async () => {
+  const ids = new Set(['F1', 'F3'])
+  assert.throws(
+    () => assemble({ ...outputs, seo: { ...outputs.seo, headings: ['見出し'] } }, ids),
+    /SEO/,
+  )
+  const invalid = { ...outputs.geo, sources: ['F1', 'V1'] }
+  const calls = []
+  await assert.rejects(
+    runArticleAgents(async ({ name }) => {
+      calls.push(name)
+      return name === 'geo' ? invalid : outputs[name]
+    }, ids),
+    /GEO/,
+  )
+  assert.equal(calls.at(-1), 'geo')
+  const article = assemble({ ...outputs, geo: { ...outputs.geo, sources: [] } }, ids)
+  assert.equal(article.sections.length, outputs.write.sections.length)
+  assert.ok(article.sections.every((s) => s.text !== outputs.geo.answer))
 })

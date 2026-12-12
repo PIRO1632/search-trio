@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { queries } from '../ads/metrics'
+import { guide } from './agentGuide'
 import './workflow.css'
 
 type Mode = 'approval' | 'autonomous'
@@ -51,13 +52,7 @@ const sources: Record<string, string> = {
   keywords: 'キーワード調査',
   weekly: '週次流入チェック',
 }
-const steps: Record<string, string> = {
-  plan: '企画',
-  interview: '根拠収集',
-  outline: '構成',
-  write: '執筆',
-  review: '校閲',
-}
+const nameOf = (name: string) => guide.find((agent) => agent.name === name)?.short ?? name
 
 class KeyRequired extends Error {}
 
@@ -308,7 +303,7 @@ export function Workflow() {
                   <ol className="workflow-steps" aria-label="進捗">
                     {run.steps.map((step, index) => (
                       <li key={index}>
-                        {steps[step.name] ?? step.name} {step.status === 'done' ? '完了' : '実行中'}
+                        {nameOf(step.name)} {step.status === 'done' ? '完了' : '実行中'}
                       </li>
                     ))}
                   </ol>

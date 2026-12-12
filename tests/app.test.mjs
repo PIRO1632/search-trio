@@ -135,7 +135,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   await p.locator('.report').nth(1).waitFor()
   assert.equal(await p.locator('.monthBars').count(), 3)
   await p.locator('a.qLink').first().click()
-  await p.getByRole('button', { name: '記事を作成' }).waitFor()
+  await p.getByRole('button', { name: '進行例を再生' }).waitFor()
 })
 for (const [i, r] of rows.entries())
   test('edit, persist, preview and export ' + r.id, async (t) => {
@@ -253,7 +253,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
   const button = page.getByRole('button', { name: '記事を作成' })
-  const working = page.getByText('エージェント「write」が作業中')
+  const working = page.getByText('執筆エージェントを実行中')
 
   await page.goto('http://localhost/#plan/puncture')
   await button.waitFor()
@@ -264,7 +264,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   job = running
   await working.waitFor()
   assert.ok(await button.isDisabled())
-  await page.getByText(/（[1-9]秒）/).waitFor()
+  await page.getByText(/経過 [1-9]/).waitFor()
   job = done
   await page.waitForURL(/#edit\//)
   assert.equal(await page.locator('.editor input').inputValue(), article.title)
@@ -311,7 +311,10 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   posted = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
   await fails('AIのサーバーにつながりませんでした。')
   await page.goto(url + '#plan/brakes')
-  await fails('AIのサーバーにつながりませんでした。')
+  await page.getByRole('button', { name: '進行例を再生' }).waitFor()
+  assert.equal(await button.count(), 0)
+  await page.getByText(/記事の生成にはサーバー版/).waitFor()
+  assert.equal(await page.locator('.grounds').count(), 0)
 })
 
 test('posting follows the chosen mode and stops on sections without grounds', async (t) => {
@@ -354,11 +357,12 @@ test('posting follows the chosen mode and stops on sections without grounds', as
   await page.locator('.progress .running').waitFor()
   assert.deepEqual(await stages.allInnerTexts(), [
     '根拠を集める',
-    'outline',
-    'write',
+    '記事の制作と校閲',
     '人の確認',
     '投稿（デモ）',
   ])
+  assert.match(await page.locator('.stage.done').innerText(), /構成/)
+  assert.match(await page.locator('.stage.running').innerText(), /執筆/)
   assert.ok(await auto.isDisabled())
   job = doneWith(section)
   await page.waitForURL(/#edit\//)

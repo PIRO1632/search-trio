@@ -1,7 +1,8 @@
+import { ArticleRejected } from './review.ts'
 import { randomUUID } from 'node:crypto'
 import type { createArticle } from './article.ts'
+import type { Signals } from '../ads/signals.ts'
 import type { Job, JobStore, Waiting } from './jobs.ts'
-import { ArticleRejected } from './review.ts'
 
 const maxWaiting = 10
 
@@ -27,15 +28,19 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
     working = false
   }
 
-  async function run({ id, queryId, job }: Entry) {
+  async function run({ id, queryId, sources, job }: Entry) {
     let articleId: string | undefined
     job.status = 'running'
     try {
       // queued のまま記事を作ると、途中で止まったときに再開されてクレジットを二重に使う
       await store.start(id)
-      const { article, evidence, steps } = await create(queryId, (steps) => {
-        job.steps = steps.map(publicStep)
-      })
+      const { article, evidence, steps } = await create(
+        queryId,
+        (steps) => {
+          job.steps = steps.map(publicStep)
+        },
+        { sources },
+      )
       const { title, body, sections } = article
       articleId = article.id
       Object.assign(job, {
@@ -62,8 +67,8 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
   function resume() {
     resumed ??= store.resume().then(
       (rows) => {
-        for (const { id, queryId } of rows)
-          push({ id, queryId, job: { status: 'queued', steps: [] }, saved: Promise.resolve(true) })
+        for (const row of rows)
+          push({ ...row, job: { status: 'queued', steps: [] }, saved: Promise.resolve(true) })
       },
       (error) => {
         resumed = undefined
@@ -73,7 +78,7 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
     return resumed
   }
 
-  async function add(queryId: string) {
+  async function add(queryId: string, sources?: Signals) {
     // 先に受け付けると、新しい Job まで前回の残りとして扱ってしまう
     await resume()
     if (waiting.length >= maxWaiting) return
@@ -81,10 +86,10 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
     const job: Job = { status: 'queued', steps: [] }
     // 同じミリ秒に受け付けても、再開するときの順番が決まるようにする
     lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1)
-    const saving = store.add({ id, queryId, createdAt: lastCreatedAt })
+    const request = { id, queryId, ...(sources ? { sources } : {}) }
+    const saving = store.add({ ...request, createdAt: lastCreatedAt })
     const entry: Entry = {
-      id,
-      queryId,
+      ...request,
       job,
       saved: saving.then(
         () => true,
@@ -109,6 +114,13 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
   return { resume, add, find: async (id: string) => jobs.get(id) ?? store.find(id) }
 }
 
-function publicStep({ name, model, status, ms }: Job['steps'][number]) {
-  return { name, model, status, ms }
+function publicStep({
+  name,
+  model,
+  status,
+  ms,
+  score,
+  verdict,
+}: Job['steps'][number]): Job['steps'][number] {
+  return { name, model, status, ms, ...(verdict ? { score, verdict } : {}) }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,24 +9,10 @@ import {
   Eye,
   FileText,
   PenLine,
-  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import {
-  changedSincePost,
-  download,
-  fullyGrounded,
-  markdown,
-  postOf,
-  readMode,
-  writeMode,
-  type Draft,
-  type Ground,
-  type Mode,
-} from '../seo/compose'
-import { writeArticle } from './article'
-import type { Job } from './article'
+import { changedSincePost, postOf, markdown, download, type Draft, type Ground } from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -56,7 +42,7 @@ export function Choose() {
     </div>
   )
 }
-export function Planner({ item, save }: { item: Query; save: Save }) {
+export function Planner({ item, children }: { item: Query; children: ReactNode }) {
   return (
     <>
       <div className="row titleRow">
@@ -66,145 +52,13 @@ export function Planner({ item, save }: { item: Query; save: Save }) {
           <ChevronRight size={14} />
         </a>
       </div>
-      <div className="studio">
-        <section className="box form">
-          <div className="intent">
-            <b>読者が知りたいこと</b>
-            {item.intent}
-          </div>
-          <AiArticle queryId={item.id} save={save} />
-        </section>
-        <Evidence item={item} />
+      <div className="intent topicIntent">
+        <b>読者が知りたいこと</b>
+        {item.intent}
       </div>
+      {children}
+      <Evidence item={item} />
     </>
-  )
-}
-const modes: { key: Mode; label: string; text: string }[] = [
-  {
-    key: 'confirm',
-    label: '確認モード',
-    text: 'AIが書いたら編集画面で止まります。読んでから投稿します。',
-  },
-  {
-    key: 'auto',
-    label: '自動モード',
-    text: 'AIが書いたら、そのまま投稿します。根拠のない段落があれば止まります。',
-  },
-]
-function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
-  const [mode, setMode] = useState(readMode)
-  const [busy, setBusy] = useState(false)
-  const [job, setJob] = useState<Job>()
-  const [seconds, setSeconds] = useState(0)
-  const [error, setError] = useState('')
-  const shown = useRef(false)
-  useEffect(() => {
-    shown.current = true
-    return () => {
-      shown.current = false
-    }
-  }, [])
-  useEffect(() => {
-    if (!busy) return
-    const started = Date.now()
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000)
-    return () => clearInterval(timer)
-  }, [busy])
-  async function start() {
-    setBusy(true)
-    setJob(undefined)
-    setSeconds(0)
-    setError('')
-    try {
-      const written = await writeArticle(queryId, setJob)
-      const draft: Draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
-      if (mode === 'auto')
-        draft.post = fullyGrounded(written.grounds) ? postOf(written) : { status: 'held' }
-      save(draft)
-      // 別の画面へ移った人の操作を、編集画面への移動で中断させない
-      if (shown.current) location.hash = 'edit/' + draft.id
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const steps = job?.steps ?? []
-  const step = steps.find((s) => s.status === 'running')?.name
-  return (
-    <>
-      <fieldset disabled={busy}>
-        <legend>AIが書いた記事の投稿方法</legend>
-        <div className="radios modes">
-          {modes.map(({ key, label, text }) => (
-            <label key={key}>
-              <input
-                type="radio"
-                name="mode"
-                checked={mode === key}
-                onChange={() => {
-                  setMode(key)
-                  writeMode(key)
-                }}
-              />
-              <span>
-                {label}
-                <small>{text}</small>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <button type="button" className="primary wide" disabled={busy} onClick={start}>
-        <Sparkles size={17} />
-        記事を作成
-      </button>
-      <p className="foot">
-        AIが検索語と店舗の情報から書きます。投稿はデモで、実際のブログには公開しません。
-      </p>
-      {busy && (
-        <ol className="progress" aria-label="進み具合">
-          <Stage name="根拠を集める" status={steps.length ? 'done' : job?.status} />
-          {steps.map((s, i) => (
-            <Stage key={i} name={s.name} status={s.status} />
-          ))}
-          {mode === 'confirm' && <Stage name="人の確認" />}
-          <Stage name="投稿（デモ）" />
-        </ol>
-      )}
-      <div aria-live="polite">
-        {busy && (
-          <p className="foot">
-            {job?.status === 'queued'
-              ? '順番待ちです'
-              : step
-                ? `エージェント「${step}」が作業中`
-                : steps.length
-                  ? '次の工程に進んでいます'
-                  : '記事の材料を集めています'}
-            {/* 1秒ごとの読み上げを避ける */}
-            <span aria-hidden="true">（{seconds}秒）</span>
-            <br />
-            別の画面に移っても、できた記事は記事一覧に入ります。
-          </p>
-        )}
-        {error && (
-          <p className="warning">
-            {error}
-            <br />
-            「記事を作成」をもう一度押すと、やり直せます。
-          </p>
-        )}
-      </div>
-    </>
-  )
-}
-function Stage({ name, status }: { name: string; status?: string }) {
-  return (
-    <li className={status} aria-current={status === 'running' ? 'step' : undefined}>
-      {status === 'done' && <Check size={14} aria-label="完了" />}
-      {name}
-    </li>
   )
 }
 function Posting({ draft, save }: { draft: Draft; save: Save }) {
@@ -235,7 +89,17 @@ function Posting({ draft, save }: { draft: Draft; save: Save }) {
   )
 }
 const postedLabel = (d: Draft) => '投稿済み（デモ）' + (changedSincePost(d) ? '・投稿後に変更あり' : '')
-export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; persisted: boolean }) {
+export function Editor({
+  draft,
+  save,
+  persisted,
+  children,
+}: {
+  draft: Draft
+  save: Save
+  persisted: boolean
+  children: ReactNode
+}) {
   const [preview, toggle] = useState(false)
   const [message, say] = useState('')
   const item = queries.find((q) => q.id === draft.queryId)!
@@ -260,6 +124,7 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
           <ChevronRight size={15} />
         </a>
       </div>
+      {children}
       <div className="studio">
         <section className="box form editor">
           <Posting draft={draft} save={save} />
@@ -364,7 +229,15 @@ function Grounds({ grounds }: { grounds: Ground[] }) {
   )
 }
 const fmtLength = (d: Draft) => [...d.body.replace(/\s|## /g, '')].length + '文字'
-export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
+export function Drafts({
+  drafts,
+  save,
+  children,
+}: {
+  drafts: Draft[]
+  save: Save
+  children: ReactNode
+}) {
   const [remove, setRemove] = useState('')
   return (
     <>
@@ -375,12 +248,13 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
           記事を作成
         </a>
       </div>
+      {children}
       <section className="box">
         {!drafts.length ? (
           <div className="empty">
             <FileText size={38} />
             <h2>下書きはまだありません</h2>
-            <p>キーワードを選ぶと、AIが記事を書きます。</p>
+            <p>キーワードを選ぶと、記事の構成から本文まで作れます。</p>
             <a href="#new" className="link">
               テーマを選ぶ
               <ArrowRight size={16} />
