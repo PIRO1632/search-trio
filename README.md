@@ -80,12 +80,14 @@ npm run build
 3. `review`（校閲）があれば、その点数で合否を決めます。95点未満か、重大な問題があるときは、`write`（執筆）と `review` をもう一度だけ動かします。それでも合格しなければ記事を保存せず、点数と主な指摘を `error` で返します。
 4. 記事を Neo4j に保存し、段落ごとに使った根拠とつなぎます。
 
+今は、企画 → 取材 → 構成 → 執筆 → 校閲の順に動きます。指示文は [seo/agents/definitions.ts](seo/agents/definitions.ts) にあります。1本にかかる時間は20〜40秒です。
+
 エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。`label` に「執筆」のような日本語の名前を書くと、画面の進み具合にその名前が出ます。`name` は半角の英字で書きます。
 
 | `name` | 受け取るもの | 返すもの |
 | --- | --- | --- |
-| `write` | 上の項目。書き直しのときは `draft`（前回の原稿）と `issues`（校閲の指摘）も | `title` と `sections`（`heading`・`text`・`sources`） |
-| `review` | 上の項目。原稿は `outputs.write` に入る | `score`（0〜100の数字）、`critical`（重大な問題があれば `true`）、`issues`（直してほしい点の一覧。なければ空） |
+| `write` | 上の項目。書き直しのときは `outputs.write`（前回の原稿）と `outputs.review`（校閲の指摘）も | `title` と `sections`（`heading`・`text`・`sources`） |
+| `review` | 上の項目。原稿は `outputs.write` に入る | `score`（0〜100の数字）、`blockers`（重大な問題の一覧）、`fixes`（直してほしい点の一覧）。一覧は、なければ空 |
 
 `review` は `write` より後ろに置きます。`review` の返すものがこの形でないときは、点数が高くても合格にしません。`review` があるときは最後の `write` の出力が記事になり、ないときは最後のエージェントの出力が記事になるので、`title` と `sections` を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 

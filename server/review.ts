@@ -13,17 +13,20 @@ function issueText(issue: unknown): string {
     .join(' ')
 }
 
+const texts = (values: unknown) =>
+  Array.isArray(values)
+    ? values.map((value) => issueText(value).replace(/\s+/g, ' ').trim()).filter(Boolean)
+    : []
+
 // モデルの出力は揺れるため、約束の形でなければ点数が高くても合格にしない
 export function readReview(output: unknown): Review {
-  const { score, critical, issues } = (output ?? {}) as Record<string, unknown>
+  const { score, blockers, fixes } = (output ?? {}) as Record<string, unknown>
   const scored = typeof score === 'number' && score >= 0 && score <= 100
   return {
     score: scored ? score : 0,
-    critical: critical !== false,
-    issues: Array.isArray(issues)
-      ? issues.map((issue) => issueText(issue).replace(/\s+/g, ' ').trim()).filter(Boolean)
-      : [],
-    valid: scored && typeof critical === 'boolean' && Array.isArray(issues),
+    critical: !Array.isArray(blockers) || blockers.length > 0,
+    issues: [...texts(blockers), ...texts(fixes)],
+    valid: scored && Array.isArray(blockers) && Array.isArray(fixes),
   }
 }
 
