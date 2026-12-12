@@ -1,8 +1,8 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { chromium } from 'playwright'
 import { agents, analyze, write } from '../agents/index.ts'
 import { createApp } from '../server/index.ts'
@@ -69,6 +69,26 @@ test('編集した指示文は再起動しても残り、元に戻すと最初�
   assert.equal((await restarted.send('DELETE', '/api/agents/write', {})).status, 200)
   assert.deepEqual(await find(), { name: 'write', system: write.system, edited: false })
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
+})
+
+test('保存ファイルが壊れていれば最初の指示文で動き、ログに残し、もう一度保存できる', (t) => {
+  const file = tempFile(t)
+  mkdirSync(dirname(file))
+  const log = t.mock.method(console, 'error', () => {})
+  for (const broken of ['', '{"write":', 'null', '{"write":5}', '{"write":""}']) {
+    writeFileSync(file, broken)
+    log.mock.resetCalls()
+    assert.deepEqual(agents.map(promptStore(file).apply), agents, broken)
+    assert.equal(log.mock.callCount(), 1, broken)
+  }
+  writeFileSync(file, '{"write":5,"seo":"題名を整える。"}')
+  const prompts = promptStore(file)
+  assert.deepEqual(
+    prompts.list().filter((prompt) => prompt.edited),
+    [{ name: 'seo', system: '題名を整える。', edited: true }],
+  )
+  prompts.edit('write', '短く書く。')
+  assert.equal(promptStore(file).apply(write).system, '短く書く。')
 })
 
 test('空・長すぎる指示文、知らない担当、別サイトからの変更を断る', async (t) => {

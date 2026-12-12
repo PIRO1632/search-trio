@@ -23,8 +23,19 @@ function readPrompt(value: unknown) {
 function load(file: string) {
   const edits = new Map<string, string>()
   if (!existsSync(file)) return edits
-  for (const [name, system] of Object.entries(JSON.parse(readFileSync(file, 'utf8'))))
-    if (originals.has(name)) edits.set(name, readPrompt(system))
+  // 指示文を読めないだけで、記事づくりのサーバー全体を止めない
+  try {
+    for (const [name, system] of Object.entries(JSON.parse(readFileSync(file, 'utf8')))) {
+      if (!originals.has(name)) continue
+      try {
+        edits.set(name, readPrompt(system))
+      } catch (error) {
+        console.error(`保存した ${name} の指示文が正しくないため、最初の指示文を使います:`, error)
+      }
+    }
+  } catch (error) {
+    console.error('保存した指示文を読み込めないため、最初の指示文を使います:', error)
+  }
   return edits
 }
 
