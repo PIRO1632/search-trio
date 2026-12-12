@@ -2,22 +2,12 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { readInputs } from './inputs.mjs'
 
 if (!process.env.NEO4J_HOME)
   throw new Error('Set NEO4J_HOME to the extracted Neo4j Community 5.26 directory.')
 const read = (file) => readFileSync(file, 'utf8')
-const catalog = JSON.parse(read('graph/pages.json'))
-const [header, ...lines] = read('examples/search.csv').trim().split(/\r?\n/)
-const keys = header.split(',')
-const inputs = lines.map((line) => {
-  const [query, ...nums] = line.split(',')
-  const item = catalog.find((p) => p.query === query)
-  if (!item || nums.length !== keys.length - 1 || nums.some((n) => !/^\d+$/.test(n))) {
-    throw new Error('Check sample CSV columns and graph/pages.json key: ' + query)
-  }
-  return { ...item, ...Object.fromEntries(nums.map((n, i) => [keys[i + 1], Number(n)])) }
-})
-if (new Set(inputs.map((row) => row.id)).size !== inputs.length) throw new Error('Duplicate keyword')
+const inputs = readInputs()
 const work = mkdtempSync(join(tmpdir(), 'trio-graph-'))
 try {
   writeFileSync(join(work, 'inputs.json'), JSON.stringify(inputs))

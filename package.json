@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.mjs",
     "graph": "node scripts/graph.mjs",
+    "seed": "node --experimental-strip-types --env-file=.env scripts/seed.mjs",
     "test": "npm run build && node --test tests/*.test.mjs"
   },
   "dependencies": {
