@@ -1,0 +1,305 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SEOと広告の現状レポート例｜Search Trio（架空サンプル）</title>
+<style>
+:root{
+  --bg:#eef4fb; --card:rgba(255,255,255,.78); --card-solid:#ffffff; --line:rgba(11,26,46,.08); --text:#0b1a2e; --muted:#55657d; --faint:#8a98ad;
+  --accent:#4f6bff; --accent-2:#8b6dff; --accent-soft:#e7ecff; --track:#e3eaf3;
+  --good:#00875f; --good-soft:#dcf5ec; --warn:#b45309; --warn-soft:#fdeed8; --bad:#d6264f; --bad-soft:#fde3ea;
+  --d1:#4f6bff; --d2:#0aa2c0; --d3:#e0569b; --d4:#e8890c; --d5:#12a37f;
+  --shadow:0 1px 2px rgba(0,0,0,.03),0 18px 40px -28px rgba(20,20,40,.22);
+  --font:"Inter","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f141c; --card:rgba(26,33,46,.82); --card-solid:#1a212e; --line:rgba(255,255,255,.08); --text:#e8eef7; --muted:#a3b0c4; --faint:#73819a;
+  --accent:#8ea0ff; --accent-2:#b29cff; --accent-soft:#252e52; --track:#2a3446;
+  --good:#4cd6a4; --good-soft:#123a2e; --warn:#f2b25c; --warn-soft:#3b2b14; --bad:#ff7f9b; --bad-soft:#3d1824;
+  --d1:#8ea0ff; --d2:#4fd0e8; --d3:#f28cbc; --d4:#f5b25a; --d5:#4cd6a4; --shadow:0 18px 40px -28px rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141c; --card:rgba(26,33,46,.82); --card-solid:#1a212e; --line:rgba(255,255,255,.08); --text:#e8eef7; --muted:#a3b0c4; --faint:#73819a;
+  --accent:#8ea0ff; --accent-2:#b29cff; --accent-soft:#252e52; --track:#2a3446;
+  --good:#4cd6a4; --good-soft:#123a2e; --warn:#f2b25c; --warn-soft:#3b2b14; --bad:#ff7f9b; --bad-soft:#3d1824;
+  --d1:#8ea0ff; --d2:#4fd0e8; --d3:#f28cbc; --d4:#f5b25a; --d5:#4cd6a4; --shadow:0 18px 40px -28px rgba(0,0,0,.6); color-scheme:dark}
+
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.6}
+.wrap{max-width:960px;margin:0 auto;padding:48px 24px 120px}
+.top-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{display:inline-block;background:var(--card-solid);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700}
+.print-btn{font:inherit;font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card-solid);color:var(--muted);cursor:pointer}
+.print-btn:hover{color:var(--text);border-color:var(--accent)}
+h1{font-size:28px;margin:16px 0 8px}.sub{color:var(--muted);font-size:13px;margin:0 0 32px}
+.tabs{display:flex;gap:8px;margin-bottom:32px;position:sticky;top:0;background:var(--bg);padding:12px 0;z-index:5}
+.tabs button{flex:1;font:inherit;font-weight:800;font-size:18px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--card-solid);color:var(--muted);cursor:pointer}
+.tabs button.on{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border-color:transparent}
+.panel{display:none}.panel.on{display:block}
+.sec-title{display:none;font-size:20px;margin:8px 0 16px;padding-bottom:8px;border-bottom:2px solid var(--accent)}
+.wrap.is-all .sec-title{display:block}
+.wrap.is-all #ads{margin-top:40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:32px;margin-bottom:24px;box-shadow:var(--shadow)}
+h2{font-size:18px;margin:0 0 24px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:24px}
+.kpi{background:var(--card-solid);border:1px solid var(--line);border-radius:20px;padding:24px}
+.kpi.is-key{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+.kpi .lbl{font-size:13px;font-weight:700;display:block}.kpi .big{font-size:40px;font-weight:800;display:block;margin:4px 0 12px}.kpi small{font-size:14px;margin-left:4px}
+.cmp{display:flex;justify-content:space-between;font-size:13px;border-top:1px solid var(--line);padding:8px 0}.kpi.is-key .cmp{border-color:rgba(255,255,255,.3)}
+.cmp b.down{color:var(--bad)}.cmp b.up{color:var(--good)}.kpi.is-key .cmp b{color:#fff}
+.flow2{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.st{flex:1;min-width:140px;background:var(--card-solid);border:1px solid var(--line);border-radius:16px;padding:16px;text-align:center}
+.st .ic{font-size:32px}.st b{display:block;font-size:14px;margin:8px 0 4px}.st span{font-size:12px;color:var(--muted)}
+.ar{align-self:center;font-size:24px;color:var(--accent);font-weight:800}
+.chart{width:100%;height:auto}.vl{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--text)}.xl{font-size:12px;text-anchor:middle;fill:var(--muted)}.cl{font-size:11px;text-anchor:middle;fill:var(--warn);font-weight:700}
+.rank{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}.rank span{padding:2px 6px;border-radius:6px;font-weight:700}.rank .ok{background:var(--good-soft);color:var(--good)}.rank .bad{background:var(--bad-soft);color:var(--bad)}
+.cap{font-size:13px;color:var(--muted);margin:16px 0 0}
+.hb{display:flex;flex-direction:column;gap:12px}
+.hr{display:grid;grid-template-columns:220px 1fr 80px auto;gap:12px;align-items:center;font-size:13px}
+.wr{display:grid;grid-template-columns:190px 1fr 68px 1fr 74px;gap:12px;align-items:center;font-size:13px}.wr.head{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:8px}
+.ht{background:var(--track);border-radius:6px;height:16px;overflow:hidden}.hf{display:block;height:100%;border-radius:6px}
+.hf.b{background:var(--d1)}.hf.g{background:var(--d5)}.hf.r{background:var(--bad)}
+.hv{font-weight:700;text-align:right;white-space:nowrap}
+.chip2{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--track);white-space:nowrap}.chip2.best{background:var(--good-soft);color:var(--good)}
+.legend{display:flex;gap:16px;margin-bottom:16px;font-size:12px;flex-wrap:wrap}.lg::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.lg.b::before{background:var(--d1)}.lg.g::before{background:var(--d5)}.lg.r::before{background:var(--bad)}
+.todo{display:grid;gap:12px;list-style:none;padding:0;margin:0}.todo>li{background:var(--card-solid);border:1px solid var(--line);border-radius:16px;padding:16px 16px 16px 64px;position:relative;font-weight:700}
+.todo i{position:absolute;left:16px;top:14px;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;font-style:normal;display:grid;place-items:center}
+.todo span{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.why{margin:12px 0 0;padding-left:20px;display:grid;gap:10px;font-size:14px}.why em{font-style:normal;font-weight:800;color:var(--bad)}.why span{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.stack{display:grid;gap:24px}
+.why2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}.wb{background:var(--card-solid);border:1px solid var(--line);border-radius:16px;padding:16px}
+.wb h3{font-size:15px;margin:0 0 12px;display:flex;gap:8px;align-items:center}.wb h3 i{font-style:normal;background:var(--accent);color:#fff;border-radius:50%;width:24px;height:24px;display:inline-grid;place-items:center;font-size:13px}
+.t{width:100%;border-collapse:collapse;font-size:13px}.t th{text-align:left;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:4px}.t td{padding:4px;border-bottom:1px solid var(--line)}.t td.r{color:var(--bad);font-weight:800}.t td.g{color:var(--good);font-weight:800}
+.tool{font-size:13px;margin:0 0 16px}.tool b{color:var(--accent)}
+.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}.role{background:var(--card-solid);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:4px;position:relative}
+.role .ri{font-size:28px}.role b{font-size:15px}.role span:not(.ri){font-size:12px}.role em{font-style:normal;font-size:11px;color:var(--muted)}
+.role.human{background:var(--accent-soft);border-color:var(--accent)}.role.human b{color:var(--accent)}
+.qt td:first-child{font-size:18px;width:32px}.qt td:nth-child(2){font-weight:700}
+details{font-size:12px;color:var(--muted);margin-top:32px}
+@media(max-width:640px){.roles{grid-template-columns:1fr 1fr}.why2{grid-template-columns:1fr}.tabs button{font-size:13px;padding:12px 8px}.wrap{padding:24px 16px 72px}.card{padding:20px}.hr{grid-template-columns:120px 1fr 56px}.hr .chip2{grid-column:2/4;justify-self:start}
+.wr{grid-template-columns:105px 1fr 54px 1fr 56px;gap:6px;font-size:12px}.ar{transform:rotate(90deg);width:100%;text-align:center}.flow2{flex-direction:column}h1{font-size:22px}}
+@media print{
+  @page{size:A4 portrait;margin:10mm 12mm}
+  :root,:root:not([data-theme="light"]),:root[data-theme="dark"]{
+    --bg:#ffffff !important;--card:#ffffff !important;--card-solid:#ffffff !important;
+    --line:rgba(11,26,46,.12) !important;--text:#0b1a2e !important;--muted:#55657d !important;--faint:#8a98ad !important;
+    --accent:#4f6bff !important;--accent-2:#8b6dff !important;--accent-soft:#e7ecff !important;--track:#e3eaf3 !important;
+    --good:#00875f !important;--good-soft:#dcf5ec !important;--warn:#b45309 !important;--warn-soft:#fdeed8 !important;
+    --bad:#d6264f !important;--bad-soft:#fde3ea !important;
+    --d1:#4f6bff !important;--d2:#0aa2c0 !important;--d3:#e0569b !important;--d4:#e8890c !important;--d5:#12a37f !important;
+    --shadow:none !important;color-scheme:light !important
+  }
+  *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
+  body{background:#ffffff !important}
+  .wrap{max-width:none;padding:0 !important}
+  .tabs,.print-btn{display:none !important}
+  .panel{display:block !important}
+  .sec-title{display:block !important;margin-top:0}
+  #ads{break-before:page;page-break-before:always;margin-top:0 !important}
+  .card{padding:18px 20px !important;margin-bottom:14px !important;box-shadow:none !important;background:#ffffff !important;break-inside:avoid;page-break-inside:avoid}
+  .kpis{gap:12px !important;margin-bottom:14px !important}
+  .kpi{padding:16px 18px !important;break-inside:avoid;page-break-inside:avoid}
+  .wb,.role,.todo>li,tr{break-inside:avoid;page-break-inside:avoid}
+  details{margin-top:16px !important;break-inside:avoid}
+}
+</style></head><body><div class="wrap">
+<div class="top-row"><span class="pill">サンプル自転車店（架空データ）</span><button type="button" class="print-btn" onclick="window.print()">🖨️ 印刷 / PDF保存</button></div>
+<h1>SEOと広告の現状</h1><p class="sub">2026年12月12日時点のサンプル例。Search Trio の出力イメージを示すための完全な架空データです。</p>
+
+<div class="tabs"><button class="on" data-t="seo">🔍 SEO（ブログ）</button><button data-t="ads">📣 広告</button><button data-t="all">📑 すべて表示</button></div>
+<div class="panel on" id="seo">
+<h2 class="sec-title">1. SEO（ブログ・解説ページ）の現状</h2>
+
+<div class="kpis">
+<div class="kpi is-key"><span class="lbl">ブログ・解説ページへの訪問（9/1〜11/30）</span><span class="big">4,280<small>回</small></span><div class="cmp"><span>前年の同じ時期 5,707回</span><b class="down">−25%</b></div><div class="cmp"><span>前の3か月 5,035回</span><b class="down">−15%</b></div></div>
+<div class="kpi"><span class="lbl">検索結果での平均の順位</span><span class="big">8.6<small>位</small></span><div class="cmp"><span>前年の同じ時期 6.2位</span><b class="down">下がった</b></div><div class="cmp"><span>前の3か月 8.4位</span><b class="">ほぼ同じ</b></div></div>
+</div>
+
+<section class="card"><h2>月ごとの訪問：4月をピークに減っている</h2>
+<svg viewBox="0 0 720 240" class="chart" role="img" aria-label="月ごとの訪問グラフ"><rect x="9" y="95" width="31" height="105" rx="4" fill="var(--d1)"/><text x="24" y="89" class="vl">1,720</text><text x="24" y="218" class="xl">25/9</text><rect x="57" y="79" width="31" height="121" rx="4" fill="var(--d1)"/><text x="72" y="73" class="vl">1,980</text><text x="72" y="218" class="xl">10</text><rect x="105" y="78" width="31" height="122" rx="4" fill="var(--d1)"/><text x="120" y="72" class="vl">2,007</text><text x="120" y="218" class="xl">11</text><rect x="153" y="100" width="31" height="100" rx="4" fill="var(--d1)"/><text x="168" y="94" class="vl">1,640</text><text x="168" y="218" class="xl">12</text><rect x="201" y="104" width="31" height="96" rx="4" fill="var(--d1)"/><text x="216" y="98" class="vl">1,580</text><text x="216" y="218" class="xl">26/1</text><rect x="249" y="96" width="31" height="104" rx="4" fill="var(--d1)"/><text x="264" y="90" class="vl">1,710</text><text x="264" y="218" class="xl">2</text><rect x="297" y="53" width="31" height="147" rx="4" fill="var(--d1)"/><text x="312" y="47" class="vl">2,420</text><text x="312" y="218" class="xl">3</text><rect x="345" y="24" width="31" height="176" rx="4" fill="var(--d1)"/><text x="360" y="18" class="vl">2,890</text><text x="360" y="218" class="xl">4</text><rect x="393" y="46" width="31" height="154" rx="4" fill="var(--d1)"/><text x="408" y="40" class="vl">2,530</text><text x="408" y="218" class="xl">5</text><rect x="441" y="83" width="31" height="117" rx="4" fill="var(--d1)"/><text x="456" y="77" class="vl">1,920</text><text x="456" y="218" class="xl">6</text><rect x="489" y="102" width="31" height="98" rx="4" fill="var(--d1)"/><text x="504" y="96" class="vl">1,615</text><text x="504" y="218" class="xl">7</text><rect x="537" y="109" width="31" height="91" rx="4" fill="var(--d1)"/><text x="552" y="103" class="vl">1,500</text><text x="552" y="218" class="xl">8</text><rect x="585" y="109" width="31" height="91" rx="4" fill="var(--d1)"/><text x="600" y="103" class="vl">1,490</text><text x="600" y="218" class="xl">9</text><rect x="633" y="113" width="31" height="87" rx="4" fill="var(--d1)"/><text x="648" y="107" class="vl">1,430</text><text x="648" y="218" class="xl">10</text><rect x="681" y="117" width="31" height="83" rx="4" fill="var(--bad)"/><text x="696" y="111" class="vl">1,360</text><text x="696" y="218" class="xl">11</text></svg>
+<div class="rank">平均の順位　<span class="bad">9.4</span><span class="ok">6.8</span><span class="ok">6.2</span><span class="ok">6.4</span><span class="ok">6.6</span><span class="ok">6.3</span><span class="ok">5.8</span><span class="ok">5.4</span><span class="ok">5.9</span><span class="ok">7.4</span><span class="bad">8.2</span><span class="bad">8.6</span><span class="bad">8.5</span><span class="bad">8.6</span><span class="bad">8.9</span></div>
+<p class="cap">11月は前年比−32%</p>
+</section>
+
+<section class="card"><h2>なぜ減ったか（春3〜5月→秋9〜11月）</h2>
+<svg viewBox="0 0 720 284" class="chart" role="img" aria-label="訪問減少の内訳グラフ"><rect x="18" y="30" width="84" height="210" rx="4" fill="var(--d1)"/><text x="60" y="24" class="vl">7,840</text><text x="60" y="258" class="xl">春</text><text x="60" y="274" class="xl">3〜5月</text><rect x="138" y="30" width="84" height="22" rx="4" fill="var(--bad)"/><text x="180" y="24" class="vl">-820</text><text x="180" y="258" class="xl">消えた</text><text x="180" y="274" class="xl">記事</text><rect x="258" y="52" width="84" height="44" rx="4" fill="var(--bad)"/><text x="300" y="46" class="vl">-1,640</text><text x="300" y="258" class="xl">上位</text><text x="300" y="274" class="xl">2記事</text><rect x="378" y="96" width="84" height="37" rx="4" fill="var(--bad)"/><text x="420" y="90" class="vl">-1,380</text><text x="420" y="258" class="xl">その他の</text><text x="420" y="274" class="xl">記事</text><rect x="498" y="125" width="84" height="8" rx="4" fill="var(--good)"/><text x="540" y="119" class="vl">+280</text><text x="540" y="258" class="xl">新しい</text><text x="540" y="274" class="xl">記事</text><rect x="618" y="125" width="84" height="115" rx="4" fill="var(--d1)"/><text x="660" y="119" class="vl">4,280</text><text x="660" y="258" class="xl">秋</text><text x="660" y="274" class="xl">9〜11月</text></svg>
+<ol class="why">
+<li>人が来ていた記事<em>34本がURL変更で開けない</em><span>−820回</span></li>
+<li>「パンク修理の料金」記事：順位は同じでも<em>押される率 8.4%→5.1%</em><span>−1,020回</span></li>
+<li>「タイヤ交換の時期」記事の<em>順位 4.8→7.1位</em><span>−620回</span></li>
+<li>検索アップデート後、<em>全体の順位 6.3→8.6位</em><span>−1,380回</span></li>
+<li>新しい記事が<em>8〜10月は0本</em><span>前は月10〜18本</span></li>
+</ol>
+</section>
+
+<section class="card"><h2>問い合わせが来る記事（90日）</h2>
+<div class="legend"><span class="lg g">出張・修理系</span><span class="lg b">手入れ・その他</span></div>
+<div class="hb">
+<div class="hr"><span class="hl">自転車パンク出張修理の料金目安</span><span class="ht"><span class="hf g" style="width:100.0%"></span></span><span class="hv">24件</span></div>
+<div class="hr"><span class="hl">電動自転車のタイヤ交換いくら？</span><span class="ht"><span class="hf g" style="width:75.0%"></span></span><span class="hv">18件</span></div>
+<div class="hr"><span class="hl">ブレーキが鳴るときの調整方法</span><span class="ht"><span class="hf b" style="width:45.8%"></span></span><span class="hv">11件</span></div>
+<div class="hr"><span class="hl">子ども乗せ自転車の点検ポイント</span><span class="ht"><span class="hf g" style="width:37.5%"></span></span><span class="hv">9件</span></div>
+<div class="hr"><span class="hl">変速ギアが切り替わらない原因</span><span class="ht"><span class="hf b" style="width:29.2%"></span></span><span class="hv">7件</span></div>
+<div class="hr"><span class="hl">出張修理の対応エリアと時間</span><span class="ht"><span class="hf g" style="width:25.0%"></span></span><span class="hv">6件</span></div>
+<div class="hr"><span class="hl">チェーン掃除と注油の手順</span><span class="ht"><span class="hf b" style="width:16.7%"></span></span><span class="hv">4件</span></div>
+</div>
+<p class="cap">記事からの96件の59%が修理・点検系</p>
+</section>
+
+<section class="card"><h2>どんな言葉で来ているか（search.csv 連動）</h2>
+<div class="legend"><span class="lg b">調べもの・手入れ</span><span class="lg g">修理を検討</span><span class="lg r">依頼の直前の言葉</span></div>
+<div class="hb">
+<div class="hr"><span class="hl">自転車 ブレーキ 調整</span><span class="ht"><span class="hf b" style="width:100.0%"></span></span><span class="hv">54回</span></div>
+<div class="hr"><span class="hl">自転車 チェーン 手入れ</span><span class="ht"><span class="hf b" style="width:83.3%"></span></span><span class="hv">45回</span></div>
+<div class="hr"><span class="hl">自転車 タイヤ 交換</span><span class="ht"><span class="hf g" style="width:66.7%"></span></span><span class="hv">36回</span></div>
+<div class="hr"><span class="hl">自転車 パンク 出張修理</span><span class="ht"><span class="hf r" style="width:14.8%"></span></span><span class="hv">8回</span></div>
+</div>
+<p class="cap">「自転車 パンク 出張修理」は800回表示・8クリック。既存ページの料金・エリア追記で伸びしろ大</p>
+</section>
+
+<section class="card"><h2>これからやること：Search Trio のAIチーム</h2>
+<p class="tool"><b>広告担当AI・SEO担当AI・確認担当者</b>で改善サイクルを回す</p>
+<div class="roles">
+<div class="role"><span class="ri">📣</span><b>広告分析AI</b><span>問い合わせが多い検索語と単価を抽出</span><em>search.csv・検索広告</em></div>
+<div class="role"><span class="ri">🔑</span><b>SEO企画AI</b><span>広告で反応が良く自然検索が弱い語を選ぶ</span><em>Search Console</em></div>
+<div class="role"><span class="ri">🧱</span><b>構成AI</b><span>既存ページの不足情報（料金・エリア）を見つけて見出し案を作る</span></div>
+<div class="role"><span class="ri">✍️</span><b>執筆・改善AI</b><span>記事見出し・本文下書きと新しい広告文の候補を作成</span></div>
+<div class="role"><span class="ri">💯</span><b>チェックAI</b><span>根拠の数字・誇張表現・抜け漏れを自動点検</span></div>
+<div class="role human"><span class="ri">👀</span><b>担当者</b><span>根拠の数字と提案を1画面で確認して採用判断</span></div>
+<div class="role"><span class="ri">📊</span><b>分析AI</b><span>毎週順位とクリック率を見て落ちた記事を改善候補に戻す</span></div>
+</div>
+<ol class="todo">
+<li><i>1</i>「自転車 パンク 出張修理」のページに料金と対応エリアの見出しを追加する</li>
+<li><i>2</i>開けない34ページのリダイレクトと上位2記事のタイトルを直す</li>
+</ol>
+</section>
+</div>
+
+<div class="panel" id="ads">
+<h2 class="sec-title">2. 広告の現状</h2>
+
+<section class="card"><h2>広告の流れ（直近30日）</h2>
+<div class="flow2">
+<div class="st"><div class="ic">🔍</div><b>「自転車 パンク 出張修理」と検索</b><span>表示 18,400回</span></div>
+<div class="ar">→</div>
+<div class="st"><div class="ic">📣</div><b>広告「最短30分で出張修理・料金明示」</b><span>押された 1,150回</span></div>
+<div class="ar">→</div>
+<div class="st"><div class="ic">📄</div><b>申込ページ</b><span>example-cycle.test/repair/</span></div>
+<div class="ar">→</div>
+<div class="st"><div class="ic">📞</div><b>問い合わせ</b><span>広告の画面では 68件</span></div>
+</div>
+</section>
+
+<div class="kpis">
+<div class="kpi"><span class="lbl">広告費（30日）</span><span class="big">28.5<small>万円</small></span><div class="cmp"><span>前年の同じ時期 14.2万円</span><b class="down">約2倍</b></div></div>
+<div class="kpi"><span class="lbl">問い合わせ（広告の画面）</span><span class="big">68<small>件</small></span><div class="cmp"><span>前年の同じ時期 54件</span><b class="up">+26%</b></div></div>
+<div class="kpi is-key"><span class="lbl">1件あたりの費用</span><span class="big">4,191<small>円</small></span><div class="cmp"><span>前年の同じ時期 2,630円</span><b class="down">約1.6倍</b></div></div>
+</div>
+
+<section class="card"><h2>月ごとの広告費：7月から増えたが単価が悪化</h2>
+<svg viewBox="0 0 720 260" class="chart" role="img" aria-label="月ごとの広告費グラフ"><rect x="10" y="144" width="35" height="66" rx="4" fill="var(--bad)"/><text x="28" y="138" class="vl">14万</text><text x="28" y="228" class="xl">25/11</text><text x="28" y="250" class="cl">2,580円</text><rect x="65" y="139" width="35" height="71" rx="4" fill="var(--d2)"/><text x="83" y="133" class="vl">15万</text><text x="83" y="228" class="xl">12</text><text x="83" y="250" class="cl">2,640円</text><rect x="121" y="134" width="35" height="76" rx="4" fill="var(--d2)"/><text x="139" y="128" class="vl">16万</text><text x="139" y="228" class="xl">26/1</text><text x="139" y="250" class="cl">2,710円</text><rect x="176" y="129" width="35" height="81" rx="4" fill="var(--d2)"/><text x="194" y="123" class="vl">17万</text><text x="194" y="228" class="xl">2</text><text x="194" y="250" class="cl">2,690円</text><rect x="232" y="111" width="35" height="99" rx="4" fill="var(--d2)"/><text x="250" y="105" class="vl">21万</text><text x="250" y="228" class="xl">3</text><text x="250" y="250" class="cl">2,450円</text><rect x="287" y="96" width="35" height="114" rx="4" fill="var(--d2)"/><text x="305" y="90" class="vl">24万</text><text x="305" y="228" class="xl">4</text><text x="305" y="250" class="cl">2,520円</text><rect x="342" y="106" width="35" height="104" rx="4" fill="var(--d2)"/><text x="360" y="100" class="vl">22万</text><text x="360" y="228" class="xl">5</text><text x="360" y="250" class="cl">2,780円</text><rect x="398" y="101" width="35" height="109" rx="4" fill="var(--d2)"/><text x="416" y="95" class="vl">23万</text><text x="416" y="228" class="xl">6</text><text x="416" y="250" class="cl">3,120円</text><rect x="453" y="63" width="35" height="147" rx="4" fill="var(--d2)"/><text x="471" y="57" class="vl">31万</text><text x="471" y="228" class="xl">7</text><text x="471" y="250" class="cl">3,680円</text><rect x="508" y="30" width="35" height="180" rx="4" fill="var(--d2)"/><text x="526" y="24" class="vl">38万</text><text x="526" y="228" class="xl">8</text><text x="526" y="250" class="cl">4,350円</text><rect x="564" y="49" width="35" height="161" rx="4" fill="var(--d2)"/><text x="582" y="43" class="vl">34万</text><text x="582" y="228" class="xl">9</text><text x="582" y="250" class="cl">4,820円</text><rect x="619" y="87" width="35" height="123" rx="4" fill="var(--d2)"/><text x="637" y="81" class="vl">26万</text><text x="637" y="228" class="xl">10</text><text x="637" y="250" class="cl">4,290円</text><rect x="675" y="75" width="35" height="135" rx="4" fill="var(--bad)"/><text x="693" y="69" class="vl">28.5万</text><text x="693" y="228" class="xl">11</text><text x="693" y="250" class="cl">4,191円</text></svg>
+</section>
+
+<section class="card"><h2>なぜ1件あたりが上がったか</h2>
+<div class="stack">
+<div><b>1クリックの値段</b><svg viewBox="0 0 720 160" class="chart" role="img" aria-label="1クリックの値段グラフ"><rect x="10" y="66" width="35" height="54" rx="4" fill="var(--d4)"/><text x="28" y="60" class="vl">175円</text><text x="28" y="138" class="xl">25/11</text><rect x="65" y="64" width="35" height="56" rx="4" fill="var(--d4)"/><text x="83" y="58" class="vl">182円</text><text x="83" y="138" class="xl">12</text><rect x="121" y="61" width="35" height="59" rx="4" fill="var(--d4)"/><text x="139" y="55" class="vl">190円</text><text x="139" y="138" class="xl">26/1</text><rect x="176" y="62" width="35" height="58" rx="4" fill="var(--d4)"/><text x="194" y="56" class="vl">188円</text><text x="194" y="138" class="xl">2</text><rect x="232" y="63" width="35" height="57" rx="4" fill="var(--d4)"/><text x="250" y="57" class="vl">184円</text><text x="250" y="138" class="xl">3</text><rect x="287" y="59" width="35" height="61" rx="4" fill="var(--d4)"/><text x="305" y="53" class="vl">196円</text><text x="305" y="138" class="xl">4</text><rect x="342" y="58" width="35" height="62" rx="4" fill="var(--d4)"/><text x="360" y="52" class="vl">200円</text><text x="360" y="138" class="xl">5</text><rect x="398" y="51" width="35" height="69" rx="4" fill="var(--d4)"/><text x="416" y="45" class="vl">224円</text><text x="416" y="138" class="xl">6</text><rect x="453" y="40" width="35" height="80" rx="4" fill="var(--d4)"/><text x="471" y="34" class="vl">258円</text><text x="471" y="138" class="xl">7</text><rect x="508" y="31" width="35" height="89" rx="4" fill="var(--d4)"/><text x="526" y="25" class="vl">286円</text><text x="526" y="138" class="xl">8</text><rect x="564" y="24" width="35" height="96" rx="4" fill="var(--d4)"/><text x="582" y="18" class="vl">310円</text><text x="582" y="138" class="xl">9</text><rect x="619" y="38" width="35" height="82" rx="4" fill="var(--d4)"/><text x="637" y="32" class="vl">266円</text><text x="637" y="138" class="xl">10</text><rect x="675" y="43" width="35" height="77" rx="4" fill="var(--d4)"/><text x="693" y="37" class="vl">248円</text><text x="693" y="138" class="xl">11</text></svg></div>
+<div><b>クリックが問い合わせになる率</b><svg viewBox="0 0 720 160" class="chart" role="img" aria-label="問い合わせ率グラフ"><rect x="10" y="36" width="35" height="84" rx="4" fill="var(--d5)"/><text x="28" y="30" class="vl">6.8%</text><text x="28" y="138" class="xl">25/11</text><rect x="65" y="35" width="35" height="85" rx="4" fill="var(--d5)"/><text x="83" y="29" class="vl">6.9%</text><text x="83" y="138" class="xl">12</text><rect x="121" y="34" width="35" height="86" rx="4" fill="var(--d5)"/><text x="139" y="28" class="vl">7.0%</text><text x="139" y="138" class="xl">26/1</text><rect x="176" y="34" width="35" height="86" rx="4" fill="var(--d5)"/><text x="194" y="28" class="vl">7.0%</text><text x="194" y="138" class="xl">2</text><rect x="232" y="28" width="35" height="92" rx="4" fill="var(--d5)"/><text x="250" y="22" class="vl">7.5%</text><text x="250" y="138" class="xl">3</text><rect x="287" y="24" width="35" height="96" rx="4" fill="var(--d5)"/><text x="305" y="18" class="vl">7.8%</text><text x="305" y="138" class="xl">4</text><rect x="342" y="31" width="35" height="89" rx="4" fill="var(--d5)"/><text x="360" y="25" class="vl">7.2%</text><text x="360" y="138" class="xl">5</text><rect x="398" y="31" width="35" height="89" rx="4" fill="var(--d5)"/><text x="416" y="25" class="vl">7.2%</text><text x="416" y="138" class="xl">6</text><rect x="453" y="34" width="35" height="86" rx="4" fill="var(--d5)"/><text x="471" y="28" class="vl">7.0%</text><text x="471" y="138" class="xl">7</text><rect x="508" y="39" width="35" height="81" rx="4" fill="var(--d5)"/><text x="526" y="33" class="vl">6.6%</text><text x="526" y="138" class="xl">8</text><rect x="564" y="41" width="35" height="79" rx="4" fill="var(--d5)"/><text x="582" y="35" class="vl">6.4%</text><text x="582" y="138" class="xl">9</text><rect x="619" y="44" width="35" height="76" rx="4" fill="var(--d5)"/><text x="637" y="38" class="vl">6.2%</text><text x="637" y="138" class="xl">10</text><rect x="675" y="47" width="35" height="73" rx="4" fill="var(--d5)"/><text x="693" y="41" class="vl">5.9%</text><text x="693" y="138" class="xl">11</text></svg></div>
+</div>
+<div class="why2">
+<div class="wb"><h3><i>1</i>目標の単価を上げ続けた</h3>
+<table class="t"><tr><th>時期</th><th>1件の目標</th></tr>
+<tr><td>4月</td><td>2,500円→3,000円</td></tr>
+<tr><td>5月</td><td>3,000円→2,800円</td></tr>
+<tr><td>6〜8月</td><td class="r">8回上げ</td></tr>
+<tr><td>9月</td><td>4回下げ</td></tr>
+<tr><td>今</td><td>4,500円</td></tr></table>
+</div>
+<div class="wb"><h3><i>2</i>試しの広告4本</h3>
+<table class="t"><tr><th>広告</th><th>期間</th><th>費用</th><th>1件あたり</th></tr>
+<tr><td>北エリア出張</td><td>6/10〜8/20</td><td>6万円</td><td>約2,600円</td></tr>
+<tr><td>電動アシスト修理</td><td>6/10〜9/5</td><td>5万円</td><td>約2,900円</td></tr>
+<tr><td>ロードバイク整備</td><td>7/1〜9/5</td><td>7万円</td><td class="r">約6,800円</td></tr>
+<tr><td>中古車販売</td><td>7/1〜8/15</td><td>6万円</td><td class="r">約9,500円</td></tr></table>
+</div>
+</div>
+</section>
+
+<section class="card"><h2>数え方の変更と、一番割高な広告</h2>
+<div class="why2">
+<div class="wb"><h3><i>3</i>8月に数え方を変えた</h3>
+<table class="t"><tr><th>汎用広告</th><th>費用</th><th>件数</th><th>1件あたり</th></tr>
+<tr><td>7月</td><td>22万円</td><td>62件</td><td>3,548円</td></tr>
+<tr><td>8月</td><td>26万円</td><td>64件</td><td>4,063円</td></tr>
+<tr><td>9月</td><td>24万円</td><td class="r">46件</td><td class="r">5,217円</td></tr>
+<tr><td>11月</td><td>18万円</td><td>38件</td><td>4,737円</td></tr></table>
+<p class="cap">8月から電話とフォーム完了だけ数える</p>
+</div>
+<div class="wb"><h3><i>4</i>汎用の広告が一番割高</h3>
+<table class="t"><tr><th>広告（直近7日）</th><th>目標</th><th>実際の1件</th><th>問い合わせ率</th></tr>
+<tr><td>汎用「自転車修理」</td><td>4,500円</td><td class="r">5,240円</td><td>4.6%</td></tr>
+<tr><td>タイヤ交換</td><td>4,000円</td><td>3,000円</td><td>6.0%</td></tr>
+<tr><td>出張パンク修理</td><td>4,000円</td><td class="g">2,000円</td><td>10.0%</td></tr></table>
+</div>
+</div>
+</section>
+
+<section class="card"><h2>何の広告に、いくら使ったか（30日）</h2>
+<div class="hb">
+<div class="hr"><span class="hl">汎用（自転車修理全般）</span><span class="ht"><span class="hf b" style="width:100.0%"></span></span><span class="hv">14.2万円</span><span class="chip2">1件 5,071円</span></div>
+<div class="hr"><span class="hl">自動配信（P-MAX）</span><span class="ht"><span class="hf b" style="width:45.1%"></span></span><span class="hv">6.4万円</span><span class="chip2">1件 4,267円</span></div>
+<div class="hr"><span class="hl">タイヤ交換・ブレーキ調整</span><span class="ht"><span class="hf b" style="width:30.3%"></span></span><span class="hv">4.3万円</span><span class="chip2">1件 3,071円</span></div>
+<div class="hr"><span class="hl">出張パンク修理</span><span class="ht"><span class="hf g" style="width:19.7%"></span></span><span class="hv">2.8万円</span><span class="chip2 best">1件 2,000円</span></div>
+<div class="hr"><span class="hl">指名検索（店舗名）</span><span class="ht"><span class="hf g" style="width:5.6%"></span></span><span class="hv">0.8万円</span><span class="chip2 best">1件 1,600円</span></div>
+</div>
+</section>
+
+<section class="card"><h2>どんな言葉で広告が出たか（search.csv 連動）</h2>
+<div class="wr head"><span></span><span>費用</span><span></span><span>問い合わせ</span><span></span></div>
+<div class="hb">
+<div class="wr"><span class="hl">ロードバイク パーツ 交換</span><span class="ht"><span class="hf b" style="width:100.0%"></span></span><span class="hv">2.4万円</span><span class="ht"><span class="hf g" style="width:16.7%"></span></span><span class="hv">1件</span></div>
+<div class="wr"><span class="hl">自転車 空気入れ 買い方</span><span class="ht"><span class="hf b" style="width:75.0%"></span></span><span class="hv">1.8万円</span><span class="ht"><span class="hf r" style="width:0%"></span></span><span class="hv">0件</span></div>
+<div class="wr"><span class="hl">自転車 パンク 出張修理</span><span class="ht"><span class="hf b" style="width:50.0%"></span></span><span class="hv">1.2万円</span><span class="ht"><span class="hf g" style="width:100.0%"></span></span><span class="hv">6件</span></div>
+<div class="wr"><span class="hl">自転車 タイヤ 交換</span><span class="ht"><span class="hf b" style="width:37.5%"></span></span><span class="hv">0.9万円</span><span class="ht"><span class="hf g" style="width:50.0%"></span></span><span class="hv">3件</span></div>
+<div class="wr"><span class="hl">自転車 ブレーキ 調整</span><span class="ht"><span class="hf b" style="width:25.0%"></span></span><span class="hv">0.6万円</span><span class="ht"><span class="hf g" style="width:33.3%"></span></span><span class="hv">2件</span></div>
+<div class="wr"><span class="hl">自転車 チェーン 手入れ</span><span class="ht"><span class="hf b" style="width:14.6%"></span></span><span class="hv">0.35万円</span><span class="ht"><span class="hf r" style="width:0%"></span></span><span class="hv">0件（算出不可）</span></div>
+</div>
+</section>
+
+<section class="card"><h2>これからやること</h2>
+<ol class="todo">
+<li><i>1</i>「1件」の計測を実際の受付記録（日時・経路）と日ごとに比べる<span>重複計測や未完了フォームが混ざっていないかを突き合わせる</span></li>
+<li><i>2</i>問い合わせ0件の検索語（「チェーン 手入れ」「空気入れ 買い方」等）を除外する<span>調べもの検索でのクリック費を抑える</span></li>
+<li><i>3</i>効率の良い「出張パンク修理」の予算を増やし、SEO記事の改善と連動させる<span>1件 2,000円。SEO側の料金・対応エリア追記と合わせて伸ばす</span></li>
+</ol>
+</section>
+
+<section class="card"><h2>運用で確認したいこと</h2>
+<table class="t qt"><tr><th></th><th>確認したい点</th><th>数字</th></tr>
+<tr><td>💴</td><td>6〜8月に目標単価を8回上げた理由</td><td class="r">2,500円→4,500円</td></tr>
+<tr><td>💴</td><td>出張パンク修理の目標が4,000円のままの理由</td><td class="g">実際は2,000円</td></tr>
+<tr><td>🧪</td><td>安い北エリア出張を止めた理由</td><td class="r">1件 約2,600円</td></tr>
+<tr><td>🔢</td><td>8月の数え方変更と実受付数の差</td><td class="r">計測と実績の突合</td></tr>
+<tr><td>🔍</td><td>問い合わせ0件の検索語を続けている理由</td><td class="r">除外候補</td></tr>
+</table>
+</section>
+</div>
+
+<details><summary>サンプルデータについて</summary>このレポートは Search Trio の出力イメージを示すための完全な架空データ（地元自転車店の例）です。examples/search.csv の4つの検索語と連動しています。実在する企業・店舗・顧客のデータは一切含まれていません。</details>
+</div>
+<script>
+const wrap=document.querySelector('.wrap');
+function showTab(t){
+  if(!['seo','ads','all'].includes(t)) t='seo';
+  document.querySelectorAll('.tabs button,.panel').forEach(e=>e.classList.remove('on'));
+  const btn=document.querySelector('.tabs button[data-t="'+t+'"]');
+  if(btn) btn.classList.add('on');
+  if(t==='all'){
+    wrap.classList.add('is-all');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.add('on'));
+  }else{
+    wrap.classList.remove('is-all');
+    const p=document.getElementById(t);
+    if(p) p.classList.add('on');
+  }
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{showTab(b.dataset.t);scrollTo(0,0);});
+const initTab=new URLSearchParams(location.search).get('tab');
+if(initTab) showTab(initTab);
+window.addEventListener('beforeprint',()=>{document.querySelectorAll('details').forEach(d=>{d.dataset.wasOpen=d.open?'1':'0';d.open=true})});
+window.addEventListener('afterprint',()=>{document.querySelectorAll('details').forEach(d=>{if(d.dataset.wasOpen==='0')d.open=false})});
+</script></body></html>

@@ -18,6 +18,26 @@ Search Trio is a three-person hackathon team building AI agents that turn paid a
 
 最初のコミットは企画とサンプルデータです。AI連携と画面はこれから実装します。記事の公開や広告の配信は行いません。
 
+## レポート画面の出力イメージ例
+
+分析結果をそのまま担当者へ共有する際の完成イメージとして、[examples/report-sample.html](examples/report-sample.html) を置いています（ブラウザで開くと「SEO（ブログ）」「広告」「すべて表示」のタブ切替や印刷・PDF保存ができる単体HTMLです）。中身は [examples/search.csv](examples/search.csv) の4つの検索語と連動した、地元自転車店の完全な架空データです。
+
+<details>
+<summary>画面イメージを見る（SEOタブ／広告タブ）</summary>
+
+<table>
+  <tr>
+    <th>🔍 SEO（ブログ）タブ</th>
+    <th>📣 広告タブ</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="examples/report-sample-seo.png" alt="SEOレポートの出力イメージ例" width="420"></td>
+    <td valign="top"><img src="examples/report-sample-ads.png" alt="広告レポートの出力イメージ例" width="420"></td>
+  </tr>
+</table>
+
+</details>
+
 ## 3人の分担案
 
 | 担当 | 最初に作るもの | 作業場所の例 |
