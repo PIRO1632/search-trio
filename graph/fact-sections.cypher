@@ -9,4 +9,4 @@ CALL (f) {
   ORDER BY q.text
   RETURN collect({id: a.id, title: a.title, query: q.text, sections: sections}) AS articles
 }
-RETURN f.id AS id, f.text AS text, articles
+RETURN f.id AS id, f.text AS text, [(f)-[:ABOUT]->(t:Topic) | t.name] AS topics, articles

@@ -5,7 +5,7 @@ const read = (file: string) => readFileSync(new URL('../graph/' + file, import.m
 const listQuery = read('facts.cypher')
 const sectionsQuery = read('fact-sections.cypher')
 
-type Fact = { id: string; text: string }
+type Fact = { id: string; text: string; topics: string[] }
 export type FactUsage = Fact & { articles: number; sections: number }
 export type FactSections = Fact & {
   articles: {
