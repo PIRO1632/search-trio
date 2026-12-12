@@ -10,7 +10,7 @@ Search Trio is a three-person hackathon team building AI agents that turn paid a
 
 [初版の単体HTML](docs/search-trio.html) を開き、右上の「Download raw file」で保存してブラウザで開いてください。[ダッシュボードの画像](docs/dashboard.png) と [記事編集の画像](docs/article-editor.png) でも確認できます。
 
-ソースから最新版を作る場合はNode.js 22.14以上で次を実行し、生成された `dist/index.html` を開いてください。サーバーやAPIキーは不要です。
+ソースから最新版を作る場合はNode.js 22.18以上で次を実行し、生成された `dist/index.html` を開いてください。サーバーやAPIキーは不要です。
 
 ```sh
 npm ci
