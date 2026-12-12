@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { createArticle } from './article.ts'
 import type { Job, JobStore, Waiting } from './jobs.ts'
+import { ArticleRejected } from './review.ts'
 
 const maxWaiting = 10
 
@@ -45,7 +46,13 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
       })
     } catch (error) {
       console.error('記事を作れませんでした:', error)
-      Object.assign(job, { status: 'error', error: '記事を作れませんでした。もう一度お試しください。' })
+      Object.assign(job, {
+        status: 'error',
+        error:
+          error instanceof ArticleRejected
+            ? error.message
+            : '記事を作れませんでした。もう一度お試しください。',
+      })
     }
     await store
       .finish(id, job, articleId)
