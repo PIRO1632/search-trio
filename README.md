@@ -116,6 +116,31 @@ GitHubの操作はエージェントに任せられます。人がやるのは�
 
    `<担当>` は `ads`、`seo`、`app` のどれか。例: `feature/seo-outline`
 
+   同じPCで複数の作業を同時に進めるときは、ブランチを切り替えずに下の「worktree の使い方」に従う。
+
+**worktree の使い方**
+
+worktree は、1つのリポジトリに作業フォルダを複数持つ仕組み。同じPCで複数のエージェントやサブエージェントを動かすときに使い、お互いの変更が混ざるのを防ぐ。作業が1つだけなら使わなくてよい。
+
+1. 1つの作業に、worktree とブランチを1つずつ作る。リポジトリ直下のフォルダで実行する。
+
+   ```bash
+   git fetch origin
+   git worktree add --no-track -b feature/<担当>-<内容> .claude/worktrees/<内容> origin/main
+   cd .claude/worktrees/<内容>
+   ln -s "$(git rev-parse --path-format=absolute --git-common-dir)/../.env" .env
+   npm ci
+   ```
+
+   エージェントのアプリが worktree を自動で作る場合は、最後の2行だけを実行する。
+
+2. 始める前に `git worktree list` と開いているPRを見て、同じファイルを変える作業がないか確かめる。重なるなら、同時に進めず順番に行う。
+3. 自分の worktree の中だけを変更する。他の worktree とリポジトリ直下のファイルは変えない。
+4. 同時に変えるとぶつかりやすい `README.md`・`package.json`・`package-lock.json`・`tsconfig.json` は、変更を小さくして早めにPRを出す。
+5. `git stash` は使わない。全部の worktree で共有され、他の作業の変更を取り出すおそれがある。一時的に残したい変更はコミットする。
+6. サーバーを同時に動かすときは、ポート番号を変える。
+7. PRがマージされたら、未コミットの変更がないことを確かめ、利用者の了承を得てから `git worktree remove <フォルダ>` で消す。`--force` は付けない。
+
 **作業中**
 
 - 変更は担当の作業場所の中で行う。他の担当の場所や、全員が使う `README.md`・`examples/` を変える必要があれば、先に利用者へ伝え、PRの説明にも書く。
