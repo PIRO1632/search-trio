@@ -5,7 +5,7 @@ WITH a
 CALL (a) {
   UNWIND $steps AS step
   CREATE (a)-[:MADE_BY {position: step.position}]->
-         (:Step {agent: step.name, model: step.model, ms: step.ms, output: step.output})
+         (:Step {agent: step.agent, name: step.name, model: step.model, ms: step.ms, output: step.output})
 }
 CALL (a) {
   UNWIND range(0, size($article.sections) - 1) AS i
