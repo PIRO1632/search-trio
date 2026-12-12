@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { agents, review, write } from '../agents'
+import { agents, retrySteps } from '../agents'
+import { useSources } from './useSources'
 import { queries } from '../ads/metrics'
 import type { Draft } from '../seo/compose'
 import type { Step } from '../server/article'
 
 export const offline = location.protocol === 'file:'
-export const retrySteps = [write, review]
+
 type Progress = Pick<Step, 'name' | 'model' | 'ms'> & { status: Step['status'] | 'error' }
 type Job = {
   queryId: string
@@ -64,6 +65,7 @@ function validSteps(steps: unknown): steps is Progress[] {
 }
 
 export function useArticleJob(save: (draft: Draft) => void) {
+  const sources = useSources(offline)
   const [job, setJob] = useState(restore)
   const posting = useRef(false)
   // Only open the editor automatically if the user stayed on the initiating plan.
@@ -81,7 +83,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
   const queryId = job?.queryId
 
   async function start(queryId: string) {
-    if (busy || posting.current) return
+    if (busy || posting.current || sources.analyzing) return
     const request = { queryId, started: Date.now(), steps: [] }
     if (offline) {
       setJob({ ...request, status: 'running', demo: true })
@@ -95,7 +97,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
       const response = await fetch('/api/articles', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ queryId }),
+        body: JSON.stringify({ queryId, sources: sources.byQuery[queryId] }),
         signal: AbortSignal.timeout(15000),
       })
       if ([409, 429].includes(response.status)) {
@@ -236,6 +238,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
 
   return {
     job,
+    sources,
     busy,
     start,
     check: () => setJob((prev) => prev && { ...prev, status: 'checking' }),

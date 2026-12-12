@@ -11,14 +11,14 @@ import {
   RotateCcw,
   Square,
 } from 'lucide-react'
-import { agents, review, write } from '../agents'
+import { agents, review, write, retrySteps } from '../agents'
 import { queries } from '../ads/metrics'
 import example from '../seo/agents/example.json'
 import { guide } from './agentGuide'
-import { offline, retrySteps, type ArticleJob } from './useArticleJob'
+import { offline, type ArticleJob } from './useArticleJob'
 
 type Job = ArticleJob['job']
-const nameOf = (name: string) => guide.find((a) => a.name === name)?.label ?? name
+const nameOf = (name: string) => guide.find((a) => a.name === name)?.short ?? name
 
 export function runningStep(job: Job) {
   return job?.status === 'running' ? job.steps.find((s) => s.status === 'running') : undefined
@@ -72,7 +72,7 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
         return (
           <li
             key={index}
-            className={'stage ' + state}
+            className={'stage ' + state + (second ? ' retry' : '')}
             aria-current={state === 'running' ? 'step' : undefined}
             title={step && [step.model, step.ms != null ? step.ms + ' ms' : ''].join(' ')}
           >
@@ -104,7 +104,9 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
 function headline(job: Job, retry: boolean) {
   if (!job) return '記事作成の流れ'
   const step = job.steps.find((s) => s.status === 'running' || s.status === 'error')
-  const label = step ? nameOf(step.name) + 'AI' + (retry ? '（2回目）' : '') : ''
+  const label = step
+    ? (guide.find((a) => a.name === step.name)?.label ?? step.name) + (retry ? '（2回目）' : '')
+    : ''
   switch (job.status) {
     case 'starting':
       return '記事作成を依頼しています'
@@ -129,12 +131,12 @@ function headline(job: Job, retry: boolean) {
 type Props = { run: ArticleJob; queryId?: string; definitions?: boolean; editing?: string }
 export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
   const { busy, start, check, clear } = run
-  const job = !definitions && queryId && !busy && run.job?.queryId !== queryId ? null : run.job
+  const job = queryId && !busy && run.job?.queryId !== queryId ? null : run.job
   const active = runningStep(job)
   const retry = (job?.steps.filter((s) => s.name === write.name).length ?? 0) > 1
   const topic = queries.find((q) => q.id === (job?.queryId ?? queryId))
   const canPlay = offline && (definitions || queryId)
-  const canStart = !definitions && !offline && queryId
+  const canStart = !offline && queryId
   return (
     <section className="box progressBox" aria-label="記事作成の状況">
       <div className="row progressHead">
@@ -176,7 +178,7 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
           )}
           {canStart && (
             <button
-              disabled={busy}
+              disabled={busy || !!run.sources.analyzing}
               className={job?.draftId ? 'secondary' : 'primary'}
               onClick={() => start(queryId)}
             >
@@ -196,14 +198,15 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
       {job?.status === 'error' && (
         <p className="jobError">
           {job.message ?? '下書きを取得できませんでした。もう一度お試しください。'}
-          {queryId && <> 「本文を作成」なら、確認済みの文案から記事を作れます。</>}
+          {queryId && !definitions && <> 「本文を作成」なら、確認済みの文案から記事を作れます。</>}
         </p>
       )}
       {offline ? (
         <p>進行例では差し戻しの流れを模擬再生します。AIは動かず、下書きも増えません。</p>
       ) : canStart ? (
         <p>
-          AIは選んだテーマから別の下書きを作り、Nebiusのクレジットを使います。下の編集内容は送信しません。公開は人が判断します。
+          選んだテーマ{run.sources.byQuery[queryId] ? 'と取り込んだ集計データ' : ''}
+          を使って下書きを作ります。Nebiusのクレジットを消費します。編集途中の原稿は送信しません。
         </p>
       ) : (
         job?.status === 'done' && (

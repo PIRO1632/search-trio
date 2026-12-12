@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { articleContext, type Signals } from '../ads/signals.ts'
 import { runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
 import { runAgent } from './nebius.ts'
@@ -32,7 +33,11 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
   return [...new Set(known)].filter((id) => words.has(id))
 }
 
-export async function createArticle(queryId: string, onProgress: (steps: Step[]) => void = () => {}) {
+export async function createArticle(
+  queryId: string,
+  onProgress: (steps: Step[]) => void = () => {},
+  sources?: Signals,
+) {
   const [query] = await cypher<Record<string, unknown>>(
     `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
      RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
@@ -42,18 +47,22 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
   if (!query) throw new Error('検索語が見つかりません: ' + queryId)
   const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
 
+  const context = articleContext(query, sources)
   const steps: Step[] = []
-  const approved = await runArticleAgents(async (agent, outputs) => {
-    const step: Step = { name: agent.name, model: agent.model, status: 'running' }
-    steps.push(step)
-    onProgress(steps)
-    const started = Date.now()
-    step.output = await runAgent(agent, { ...query, evidence, outputs })
-    step.ms = Date.now() - started
-    step.status = 'done'
-    onProgress(steps)
-    return step.output
-  })
+  const approved = await runArticleAgents(
+    async (agent, outputs) => {
+      const step: Step = { name: agent.name, model: agent.model, status: 'running' }
+      steps.push(step)
+      onProgress(steps)
+      const started = Date.now()
+      step.output = await runAgent(agent, { ...context, evidence, outputs })
+      step.ms = Date.now() - started
+      step.status = 'done'
+      onProgress(steps)
+      return step.output
+    },
+    new Set(evidence.flatMap((e) => e.facts.map((f) => f.id))),
+  )
 
   const { title, sections } = approved as { title: string; sections: Section[] }
   if (!title || !sections?.length) throw new Error('執筆AIの題名または本文が空です')

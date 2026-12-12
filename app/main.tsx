@@ -73,7 +73,7 @@ function App() {
               <a key={key} href={'#' + key} aria-current={key === active ? 'page' : undefined}>
                 <Icon size={17} strokeWidth={2} />
                 {label}
-                {key === 'agents' && !offline && runningStep(run.job) && (
+                {key === 'agents' && !offline && (runningStep(run.job) || run.sources.analyzing) && (
                   <i className="navRunning" aria-hidden="true" />
                 )}
               </a>
@@ -163,7 +163,7 @@ function App() {
             「本文を作成」は確認済みの文案を使い、入力内容をこのブラウザに保存します。
             {offline
               ? '進行例は模擬再生です。'
-              : '「AIで記事を作成」はテーマのIDをサーバーに送り、生成した原稿をNeo4jとこのブラウザに保存します。その後の編集はブラウザ内にだけ保存します。'}
+              : '「AIで記事を1本作る」はテーマのIDと取り込んだ集計データをサーバーに送り、生成した原稿をNeo4jとこのブラウザに保存します。その後の編集はブラウザ内にだけ保存します。'}
             必要な原稿はMarkdownで保存してください。
           </p>
         </section>

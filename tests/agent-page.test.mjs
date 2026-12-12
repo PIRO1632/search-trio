@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
-import { agents, analyze, review, write } from '../agents/index.ts'
+import { agents, analyze, review, write, assemble } from '../agents/index.ts'
 import example from '../seo/agents/example.json' with { type: 'json' }
 
 const file = new URL('../dist/index.html', import.meta.url)
@@ -61,7 +61,7 @@ const checkWidth = async (p) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
 }
 
-test('単体HTMLの6定義は実際の指示文・モデル・スキーマ・入出力例と一致し、通信しない', async (t) => {
+test('単体HTMLの9定義は実際の指示文・モデル・スキーマ・入出力例と一致し、通信しない', async (t) => {
   assert.doesNotMatch(
     html,
     /NEBIUS_API_KEY|NEO4J_PASSWORD|api\.tokenfactory|\/chat\/completions|Bearer /,
@@ -69,8 +69,8 @@ test('単体HTMLの6定義は実際の指示文・モデル・スキーマ・入
   const p = await open(t, 1366)
   await link(p, 'AIエージェント').click()
   await p.getByText(/自動実行されません/).waitFor()
-  assert.equal(await p.locator('.stage.waiting').count(), 5)
-  assert.equal(await p.locator('.agentCard').count(), 6)
+  assert.equal(await p.locator('.stage.waiting').count(), agents.length)
+  assert.equal(await p.locator('.agentCard').count(), agents.length + 1)
   assert.equal(await p.locator('.stage.running,.isActive').count(), 0)
   const outputs = {}
   for (const [i, agent] of [...agents, analyze].entries()) {
@@ -88,6 +88,7 @@ test('単体HTMLの6定義は実際の指示文・モデル・スキーマ・入
       const { analyze: output, ...input } = example.weekly
       assert.deepEqual(sample, { input, output })
     } else {
+      if (agent === review) outputs.candidate = assemble(outputs)
       assert.deepEqual(sample.input, { ...example.input, outputs })
       assert.deepEqual(sample.output, example.outputs[agent.name])
       outputs[agent.name] = sample.output
@@ -97,7 +98,7 @@ test('単体HTMLの6定義は実際の指示文・モデル・スキーマ・入
   for (const width of [320, 375, 390, 521, 751, 781, 911, 1081, 1366]) {
     await p.setViewportSize({ width, height: 800 })
     await checkWidth(p)
-    await button(p, '校閲AIの定義を見る').click()
+    await button(p, '校閲エージェントの定義を見る').click()
     const dialog = p.getByRole('dialog')
     await button(dialog, '出力スキーマ').click()
     assert.ok(
@@ -126,7 +127,7 @@ test('単体の模擬再生は明示して停止でき、ページ移動して�
   await p.getByText('下書きはまだありません').waitFor()
 })
 
-test('通常の5工程：準備中は稼働なし。画面往復・連打で二重起動せず、別の下書きに保存', async (t) => {
+test('通常の8工程：準備中は稼働なし。画面往復・連打で二重起動せず、別の下書きに保存', async (t) => {
   const api = { posts: [], job: { status: 'running', steps: [] } }
   const p = await open(t, 1366, api)
   await p.getByText('このテーマで記事を作成').click()
@@ -138,21 +139,21 @@ test('通常の5工程：準備中は稼働なし。画面往復・連打で二�
   })
   await p.getByText('記事の準備中').waitFor()
   assert.equal(await p.locator('.stage.running').count(), 0)
-  api.job.steps = running(2)
-  await p.getByText('構成AIを実行中').waitFor()
+  api.job.steps = running(3)
+  await p.getByText('構成エージェントを実行中').waitFor()
   await p.getByText(/test-outline/).waitFor()
   await p.getByText(/経過 [1-9]/).waitFor()
   await link(p, 'AIの定義を見る').click()
-  await p.getByRole('heading', { name: '構成AI 実行中' }).waitFor()
+  await p.locator('.agentCard.outline.isActive').getByText('実行中').waitFor()
   await link(p, '記事作成に戻る').click()
   assert.equal(await heading.inputValue(), '手動で入力した見出し')
   assert.ok(await start(p).isDisabled())
   await link(p, '記事一覧').click()
-  await p.getByText('構成AIを実行中').waitFor()
-  api.job = { status: 'done', steps: steps.slice(0, 5), article }
+  await p.getByText('構成エージェントを実行中').waitFor()
+  api.job = { status: 'done', steps: steps.slice(0, agents.length), article }
   await link(p, '下書きを開く').click()
   assert.equal(await p.locator('.editor input').inputValue(), article.title)
-  assert.equal(await p.locator('.stage.done').count(), 5)
+  assert.equal(await p.locator('.stage.done').count(), agents.length)
   assert.equal(await p.locator('.editor textarea').inputValue(), article.body)
   await p.locator('.editor textarea').fill('本人が編集した本文')
   await p.reload()
@@ -164,18 +165,18 @@ test('通常の5工程：準備中は稼働なし。画面往復・連打で二�
 })
 
 test('スマホの差し戻し：再読み込み後も同じジョブで再執筆・再校閲を区別', async (t) => {
-  const api = { posts: [], job: { status: 'running', steps: running(5) } }
+  const api = { posts: [], job: { status: 'running', steps: running(agents.length) } }
   const p = await open(t, 320, api)
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.getByText('このテーマで記事を作成').click()
   await start(p).click()
-  await p.getByText('執筆AI（2回目）を実行中').waitFor()
+  await p.getByText('執筆エージェント（2回目）を実行中').waitFor()
   await checkWidth(p)
   await link(p, 'AIエージェント').click()
   await p.locator('.isActive').waitFor()
   await p.reload()
-  await p.getByText('執筆AI（2回目）を実行中').waitFor()
-  assert.equal(await p.locator('.stage').count(), 7)
+  await p.getByText('執筆エージェント（2回目）を実行中').waitFor()
+  assert.equal(await p.locator('.stage').count(), agents.length + 2)
   assert.match(await p.locator('.stage.returned').innerText(), /差し戻し/)
   assert.match(await p.locator('.stage.running').innerText(), /再執筆/)
   assert.equal(
@@ -183,8 +184,8 @@ test('スマホの差し戻し：再読み込み後も同じジョブで再執�
     'none',
   )
   await checkWidth(p)
-  api.job.steps = running(6)
-  await p.getByText('校閲AI（2回目）を実行中').waitFor()
+  api.job.steps = running(agents.length + 1)
+  await p.getByText('校閲エージェント（2回目）を実行中').waitFor()
   assert.match(await p.locator('.stage.running').innerText(), /再校閲/)
   assert.equal(await p.locator('.stage time').first().innerText(), '1.2秒')
   await link(p, '記事作成に戻る').click()
@@ -200,11 +201,11 @@ test('スマホの差し戻し：再読み込み後も同じジョブで再執�
 })
 
 test('通信断は同じIDを再確認。全体エラーなら実行中表示を消して保存しない', async (t) => {
-  const api = { posts: [], job: { status: 'running', steps: running(3) } }
+  const api = { posts: [], job: { status: 'running', steps: running(4) } }
   const p = await open(t, 390, api)
   await p.getByText('このテーマで記事を作成').click()
   await start(p).click()
-  await p.getByText('執筆AIを実行中').waitFor()
+  await p.getByText('執筆エージェントを実行中').waitFor()
   api.getStatus = 503
   await p.getByText(/実行状況は未確認/).waitFor()
   assert.ok(await start(p).isDisabled())
@@ -214,7 +215,7 @@ test('通信断は同じIDを再確認。全体エラーなら実行中表示を
   api.getStatus = 200
   api.job.status = 'error'
   await button(p, '同じ記事の状況を確認').click()
-  await p.getByText('執筆AIでエラーが発生しました').waitFor()
+  await p.getByText('執筆エージェントでエラーが発生しました').waitFor()
   assert.match(await p.locator('.stage.error').innerText(), /執筆/)
   assert.equal(await p.locator('.stage.running,.isActive').count(), 0)
   assert.equal(api.posts.length, 1)

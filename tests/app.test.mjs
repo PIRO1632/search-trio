@@ -171,7 +171,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
   const button = page.getByRole('button', { name: 'AIで記事を1本作る' })
-  const working = page.getByText('執筆AIを実行中')
+  const working = page.getByText('執筆エージェントを実行中')
 
   await page.goto('http://localhost/#plan/puncture')
   await button.waitFor()

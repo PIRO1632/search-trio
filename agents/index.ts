@@ -1,9 +1,61 @@
 import type { Agent } from '../server/nebius.ts'
-import { plan, interview, outline, write, review } from '../seo/agents/definitions.ts'
+import { manager, plan, interview, outline, write, seo, geo, review } from '../seo/agents/definitions.ts'
 
-// Weekly analysis is independent of article creation.
-export { analyze, write, review } from '../seo/agents/definitions.ts'
-export const agents = [plan, interview, outline, write, review]
+export { analyze, manager, write, review, seo, geo } from '../seo/agents/definitions.ts'
+export const agents = [manager, plan, interview, outline, write, seo, geo, review]
+export const retrySteps = [write, review]
+export const passScore = 95
+
+type Section = { heading: string; text: string; sources: string[] }
+type Article = { title: string; sections: Section[] }
+type Outputs = Record<string, unknown>
+type RunStep = (agent: Agent, outputs: Outputs) => Promise<unknown>
+const present = (text: unknown): text is string => typeof text === 'string' && !!text.trim()
+
+function assertArticle(value: unknown): asserts value is Article {
+  const draft = value as Article
+  if (
+    !present(draft?.title) ||
+    !Array.isArray(draft.sections) ||
+    !draft.sections.length ||
+    draft.sections.some(
+      (s) =>
+        !present(s?.heading) ||
+        !present(s.text) ||
+        !Array.isArray(s.sources) ||
+        !s.sources.every(present),
+    )
+  ) {
+    throw new TypeError('執筆結果の形式が不正です')
+  }
+}
+
+// Assemble the exact candidate reviewed and saved. Never let SEO replace body text or citations.
+export function assemble(outputs: Outputs, factIds?: ReadonlySet<string>): Article {
+  const { write } = outputs
+  assertArticle(write)
+  const seo = outputs.seo as { title: string; headings: string[] }
+  const geo = outputs.geo as { question: string; answer: string; sources: string[] }
+  if (
+    !present(seo?.title) ||
+    !Array.isArray(seo.headings) ||
+    seo.headings.length !== write.sections.length ||
+    !seo.headings.every(present)
+  ) {
+    throw new TypeError('SEO対策の見出しと本文の節が一致しません')
+  }
+  if (
+    !present(geo?.question) ||
+    !present(geo.answer) ||
+    !Array.isArray(geo.sources) ||
+    geo.sources.some((id) => !present(id) || (factIds && !factIds.has(id)))
+  )
+    throw new TypeError('GEO対策の出典または回答が不正です')
+  const sections = write.sections.map((section, i) => ({ ...section, heading: seo.headings[i] }))
+  if (geo.sources.length)
+    sections.unshift({ heading: geo.question, text: geo.answer, sources: [...new Set(geo.sources)] })
+  return { title: seo.title, sections }
+}
 
 export function afterReview(result: unknown, rewrites: number) {
   const { score, blockers, fixes } = result as { score: number; blockers: string[]; fixes: string[] }
@@ -16,24 +68,29 @@ export function afterReview(result: unknown, rewrites: number) {
   ) {
     throw new TypeError('校閲結果が不正です')
   }
-  if (score >= 95 && blockers.length === 0) return 'human_review'
+  if (score >= passScore && !blockers.length) return 'human_review'
   return rewrites === 0 ? 'rewrite' : 'hold'
 }
 
-type RunStep = (agent: Agent, outputs: Record<string, unknown>) => Promise<unknown>
-
-export async function runArticleAgents(runStep: RunStep) {
-  const outputs: Record<string, unknown> = {}
-  for (const agent of agents) outputs[agent.name] = await runStep(agent, outputs)
-  // Save the actual draft the reviewer saw. A model can change a fact while copying its verdict.
-  if (afterReview(outputs.review, 0) === 'human_review') return outputs.write
-
-  // Give the writer its first draft and the feedback. Grade the new draft independently.
-  outputs.write = await runStep(write, outputs)
-  delete outputs.review
-  outputs.review = await runStep(review, outputs)
-  if (afterReview(outputs.review, 1) === 'hold') {
-    throw new Error('再校閲で基準を満たさなかったため、記事の保存を保留しました')
+export async function runArticleAgents(
+  runStep: RunStep,
+  factIds?: ReadonlySet<string>,
+): Promise<Article> {
+  const outputs: Outputs = {}
+  for (const agent of agents) {
+    if (agent === review) outputs.candidate = assemble(outputs, factIds)
+    outputs[agent.name] = await runStep(agent, { ...outputs })
   }
-  return outputs.write
+  if (afterReview(outputs.review, 0) === 'rewrite') {
+    const corrected = await runStep(write, { ...outputs })
+    assertArticle(corrected)
+    outputs.write = outputs.candidate = corrected
+    delete outputs.review
+    const verdict = await runStep(review, { ...outputs })
+    if (afterReview(verdict, 1) === 'hold')
+      throw new Error('再校閲で基準を満たさなかったため、記事の保存を保留しました')
+  }
+  const result = outputs.candidate
+  assertArticle(result)
+  return result
 }

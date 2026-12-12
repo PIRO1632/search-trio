@@ -18,7 +18,7 @@ const js = get('.js').replace(/<\/script/gi, '<\\/script')
 const css = get('.css')
 const license = (
   await Promise.all(
-    ['react', 'react-dom', 'scheduler', 'lucide-react'].map((dep) =>
+    ['react', 'react-dom', 'scheduler', 'lucide-react', 'csv-parse'].map((dep) =>
       readFile('node_modules/' + dep + '/LICENSE', 'utf8'),
     ),
   )
