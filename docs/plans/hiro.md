@@ -16,7 +16,7 @@ console.log(JSON.stringify({ agent: write, input: example.input }, null, 2))
 JS
 ```
 
-実際の生成では [記事作成処理](../../server/article.ts) がNeo4jから集めた情報と前工程の出力を渡します。各定義は `name`・`model`・`system`・`schema` の4項目で、[Nebius呼び出し](../../server/nebius.ts) がJSON Schemaを指定します。接続設定済みの環境での実行手順は [README](../../README.md#aiで記事を1本作る) にあります。
+実際の生成では [記事作成処理](../../server/article.ts) がNeo4jから集めた情報と前工程の出力を渡します。各定義は `name`・`model`・`system`・`schema` の4項目で、[Nebius呼び出し](../../server/nebius.ts) がJSON Schemaを指定します。接続設定済みの環境での実行手順は [README](../usage.md#aiで記事を1本作る) にあります。
 
 ## ボタンを押したときの8工程
 
