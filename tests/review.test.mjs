@@ -4,7 +4,10 @@ import { createArticle } from '../server/article.ts'
 import { createQueue } from '../server/queue.ts'
 
 const prepared = [{}, {}, {}] // plan、interview、outline
-const draft = (title) => ({ title, sections: [{ heading: '料金', text: '本文', sources: ['F1'] }] })
+const draft = (title) => ({
+  title,
+  sections: [{ heading: '料金', text: '本文', sources: ['F1', 'V1'] }],
+})
 const pass = { score: 95, blockers: [], fixes: [] }
 const fail = { score: 80, blockers: [], fixes: ['料金の根拠がない'] }
 
@@ -51,7 +54,8 @@ test('an article that passes the first review is saved without a rewrite', async
   const { calls, saved } = fake(t, [draft('初稿'), pass])
   const { article, steps } = await create()
   assert.equal(article.title, '初稿')
-  assert.deepEqual(article.sections[0].sources, ['F1'])
+  assert.deepEqual(article.sections[0].sources, ['F1', 'V1'])
+  assert.deepEqual(calls[4].input.outputs.write.sections[0].sources, ['F1'])
   assert.deepEqual(
     steps.map((step) => step.name),
     fiveSteps,
