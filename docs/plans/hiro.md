@@ -1,65 +1,54 @@
 # HIRO担当　記事を作る5つのAIと、公開後に振り返る分析AI
 
-[担当の宣言 #6](https://github.com/PIRO1632/search-trio/issues/6) ／ [連携案 #5](https://github.com/PIRO1632/search-trio/pull/5) ／ [6つの定義](../../seo/agents/index.mjs) ／ [入出力例](../../seo/agents/example.json)
+[Issue #6](https://github.com/PIRO1632/search-trio/issues/6) ／ [Kakeruの連携計画](kakeru.md) ／ [6つの定義](../../seo/agents/definitions.ts) ／ [実行順](../../agents/index.ts) ／ [架空の入出力例](../../seo/agents/example.json)
 
-**最初の接続は執筆AIだけで試せます。** 画面から届いた `queryId` でNeo4jから1件選び、`{ evidence }` を渡すと、執筆AIには題名とMarkdown本文を返すよう指示しています。接続処理はKakeru、進捗と下書きの表示はviolaの担当です。
+**「自転車 パンク 出張修理」から、出張料金・対応エリア・予約方法が分かる記事を作ります。** 広告では60クリックで問い合わせ6件。自然検索では800回表示され、8クリックでした。出張料金が書かれていないページをどう補うかが今回の題材です。
 
-## Kakeruさんが最初に試すこと
+## Kakeruさんが接続を試すとき
 
-リポジトリ直下で次を実行すると、外部通信なしで執筆用の設定と入力を確認できます。
+まず次をリポジトリ直下で実行すると、外部通信なしで執筆AI単体の設定と入力を確認できます。
 
 ```sh
-node --input-type=module <<'JS'
-import { write } from './seo/agents/index.mjs'
-import rows from './graph/results.json' with { type: 'json' }
-const evidence = rows.find(row => row.id === 'puncture')
-console.log(JSON.stringify({ agent: write, input: { evidence } }, null, 2))
+node --experimental-strip-types --input-type=module <<'JS'
+import { write } from './agents/index.ts'
+import example from './seo/agents/example.json' with { type: 'json' }
+console.log(JSON.stringify({ agent: write, input: example.input }, null, 2))
 JS
 ```
 
-サーバーでは各定義の `model` を使い、`system` をシステム指示、入力をJSON文字列にしてユーザーメッセージにします。`schema` は出力のJSON Schemaです。返答はJSONとして解析し、スキーマに合うことを確認して次に渡します。実際の呼び出し、検証、保存はサーバー側で行います。
-
-例の「自転車 パンク 出張修理」は広告経由の問い合わせが6件、自然検索は800回表示で8クリックです。**12,000円は広告費**です。出張料は不明なので、記事では「出張料を含めた総額を聞きましょう」と案内します。
+実際の生成では [記事作成処理](../../server/article.ts) がNeo4jから集めた情報と前工程の出力を渡します。各定義は `name`・`model`・`system`・`schema` の4項目で、[Nebius呼び出し](../../server/nebius.ts) がJSON Schemaを指定します。接続設定済みの環境での実行手順は [README](../../README.md#aiで記事を1本作る) にあります。
 
 ## ボタンを押したときの5工程
 
-`articleAgents` を順に使います。毎回 `evidence` を渡し、成功した出力を `input[agent.name] = output` で追加します。たとえば執筆前には `input.plan`、`input.interview`、`input.outline` がそろいます。
+共通の入力は検索語 `query`、目的 `intent`、既存ページ名 `page`、広告 `campaign`・`ad`、自然検索 `organic`、根拠 `evidence`、前工程の結果 `outputs` です。実行が終わるごとに `outputs[agent.name]` が増えます。
 
 | 工程 | 確認すること | 出力 |
 | --- | --- | --- |
-| 企画 `plan` | 選択した検索語で、依頼直前の読者が何を知りたいか。広告と自然検索の数字が選定理由を裏付けるか | 疑問 `readerQuestion`、理由 `reason`、優先順の話題 `topics` |
-| 取材 `interview` | 実績・日報・応対メモでどこまで確認できたか。足りない情報は店舗に聞く | 出典付きの `facts`、許可済みの `photoIds`、未確認の `questions` |
-| 構成 `outline` | 検索上位最大10件の論点と不足話題を照らし、どの順で疑問に答えるか | 2〜4組の見出しと目的 `sections`、実際の比較件数 `compared` |
-| 執筆 `write` | 根拠のある案内と、読者が店に尋ねることを区別できているか | `title` と `body`。本文は導入と `## ` の見出しを使う |
-| 校閲 `review` | 事実40点、疑問への回答25点、話題の網羅20点、読みやすさと次の行動15点 | 合計 `score`、重大な問題 `blockers`、修正指示 `fixes` |
+| 企画 `plan` | 選ばれた検索語で、依頼直前の読者が何を知りたいか。広告と自然検索の数字はどう違うか | 疑問 `readerQuestion`、理由 `reason`、優先順の話題 `topics` |
+| 取材 `interview` | 店舗の事実と読者の疑問を分け、該当する修理の情報だけを集める | 出典付きの `facts`、許可済みの `photoIds`、未確認の `questions` |
+| 構成 `outline` | 不足話題をどの順で説明するか。検索結果があれば上位10件まで論点を比較する | 2〜4組の見出しと目的 `sections`、比較件数 `compared` |
+| 執筆 `write` | 各節を店舗情報と結びつける。未確認の点は読者が店に聞ける形にする | `title` と `sections`。各節に `heading`・`text`・`sources` |
+| 校閲 `review` | 事実40点、疑問への回答25点、話題の網羅20点、読みやすさと次の行動15点 | 合計 `score`、重大な問題 `blockers`、修正指示 `fixes`。合格時だけ原稿も返す |
 
-追加の資料は任意です。未提供の場合は空配列にします。
+### 根拠の扱い
 
-- `keywords` は関連語の文字列配列です。検索語の選択は画面の指定を優先します。
-- `sources` は `{ sourceId, kind, text, photoIds }` の配列です。匿名化し、利用許可を確認した資料だけを渡します。返答の出典IDと写真IDは入力の範囲内かサーバーで照合します。写真の公開は担当者が確認します。
-- `searchResults` は検索順位順の `{ title, headings }` の配列です。未取得なら `compared` は0です。既存ページの題名だけで本文を読んだとは扱いません。
+- `evidence` の各要素は、話題 `topic`、既存ページでの不足 `missing`、店舗情報 `facts`、お客様の声 `voice`、関連ページ名 `related` です。各節の `sources` には使ったIDだけを入れます。例の「勤務先の駐輪場にも来てもらえる？」では、相談のきっかけが `V2`、8km以内で管理者の許可が必要という根拠が `F5` です。
+- 12,000円は広告費です。出張料は `F3` に従って店から3km以内で1,100円、3kmを超えて8km以内で2,200円です。`F6` の水曜定休を「平日受付」に言い換えると、土日の扱いまで変わるため差し戻します。
+- 関連語 `keywords`、掲載許可のある写真ID `allowedPhotoIds`、順位順の `searchResults` は任意です。現行サーバーはこれらを渡しません。写真は空配列、検索結果の比較は0件とし、検索や取材をしたと装いません。実績・日報・応対メモは匿名化と利用許可の確認が済んだ事実のみを対象とします。
 
-## 校閲から担当者へ
+## 校閲と画面への受け渡し
 
-スキーマ検証後に `afterReview(input.review, rewrites)` を呼びます。初回の `rewrites` は0です。
+1. **95点以上、重大な指摘なし**なら、採点対象になった執筆原稿を使います。サーバーが各節の `sources` を入力のIDと照合し、見出しと本文からMarkdownの `body` を作ります。violaさんの画面には `article.title` と `article.body`、根拠表示には `article.sections` と `evidence` を使えます。公開判断は人が行います。
+2. **95点未満、または重大な指摘あり**なら、前稿と指摘を執筆AIへ渡して1回だけ書き直します。再校閲には最初の採点を渡しません。例として、広告費を修理料金と誤記した場合は98点でも書き直します。
+3. **再校閲でも未達**なら、保存前にエラーで止まります。進捗の `steps` は通常5件、再試行時は7件です。同じ `name` が再登場するため、画面では実行順で区別できます。
 
-| 結果 | サーバーが次に行う処理 |
-| --- | --- |
-| `human_review` | 95点以上で重大な問題がない。画面の `article` に `input.write` を渡し、人が下書きを確認する |
-| `rewrite` | 95点未満または重大な問題あり。前稿と指摘を含めて `write` を1回だけ再実行し、前稿を差し替える。古い `review` を除いて再採点し、`rewrites = 1` で再判定する |
-| `hold` | 再採点でも基準未達。指摘を残して手動修正に回す。合格した記事として画面へ渡さない |
+## 週次分析は別に実行
 
-例として「出張料は12,000円」と書いた前稿に対し、校閲が `{"score":98,"blockers":["広告費を料金と誤記"],"fixes":["料金の断定を削除し、総額の確認を促す"]}` を返した場合も書き直します。形式不正や通信失敗時は処理を止め、画面には連携案の `error` を返します。**どの結果でも自動公開しません。**
+`analyze` には [分析結果](../../graph/results.json) と同じ検索語・同じページの前週と今週を `{ previous, current }` で渡します。平均掲載順位があれば `position` を加えます。比較例は `example.json` の `weekly` にあります。
 
-## 公開後の週次分析
-
-`analyze` は独立して使います。連続する同じ長さの2週間分を `{ previous, evidence }` で渡します。検索語とページをそろえ、平均掲載順位があれば各週に `position` を追加します。
-
-- 順位の悪化、または自然検索クリックの減少があれば `replan`。理由 `reason` と次に確かめる話題 `nextStep` を担当者へ返します。
+- 順位が悪化するか、自然検索のクリック数が減ったら `replan`。理由 `reason` と次に確かめる話題 `nextStep` を担当者に返します。
 - 維持・改善なら `monitor`。前週がない、対象が違う、比較できる指標がなければ `insufficient` です。
 
-[例](../../seo/agents/example.json) の `weekly` は架空の比較用データです。今週は `graph/results.json` の1件に `weekly.position` を加え、前週には `weekly.previous` を使います。現行のCSVだけでは週次の変化を判断できません。
+## 外部接続なしでの確認
 
-## 確認方法
-
-`node --test tests/agents.test.mjs` で6定義と出力例、94点と95点の境界、再校閲、週次の比較例を確認できます。出力例は手作りのテストデータです。Nebiusの実生成、Neo4jへの保存、定期実行はこの変更に含みません。
+`node --experimental-strip-types --test tests/agents.test.mjs` で、入出力例の対応、採点の境界、書き直しの上限を確認できます。例は[架空の店舗情報](../../graph/shop.json)を使ったテスト用データです。実際の生成品質、週次データの取得と定期実行、記事の公開はこのテストの対象外です。

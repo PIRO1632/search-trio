@@ -79,7 +79,7 @@ npm run build
 2. [agents/index.ts](agents/index.ts) のエージェントを上から順に Nebius で動かします。各エージェントには、`query`（検索語）、`intent`（読者の目的）、`page`（既存記事）、`ad` と `organic`（広告と自然検索の数字）、`evidence`（根拠。足りない話題は `missing` が `true`）、`outputs`（前のエージェントの出力）を渡します。
 3. 記事を Neo4j に保存し、段落ごとに使った根拠とつなぎます。
 
-エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
+エージェントを増やすときは `seo/agents/definitions.ts` に `name`・`model`・`system`・`schema` を定義し、`agents/index.ts` に登録します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
 ### 記事づくりのサーバーを動かす
 
@@ -106,9 +106,9 @@ URLを知っている人は誰でも使え、記事を作るたびに Nebius の
 
 ### 記事作成と週次分析の6つのAI
 
-[エージェント定義](seo/agents/index.mjs) はサーバー向けです。各AIは `name`・`model`・`system`・`schema` を持ちます。`articleAgents` は企画・取材・構成・執筆・校閲の順です。`analyze` は週次分析用に別で呼びます。
+[実行順](agents/index.ts) は企画 → 取材 → 構成 → 執筆 → 校閲です。95点未満または重大な指摘がある場合は、執筆と校閲を1回だけやり直します。再び基準に届かなければ、記事を保存する前に止まります。公開は人が判断します。
 
-入力は `{ evidence }`（[分析結果](graph/results.json) の1件）に前のAIの出力を名前ごとに追加します。執筆の結果は `{ title, body }`（本文はMarkdown）です。[接続手順と校閲ルール](docs/plans/hiro.md) と [架空の出力例](seo/agents/example.json) を参照してください。`node --test tests/agents.test.mjs` で外部接続なしで確認できます。単体HTMLの動作は変わりません。
+[各AIの定義](seo/agents/definitions.ts) と [入出力例](seo/agents/example.json) はサーバー用です。週次分析の `analyze` は `{ previous, current }` を別途渡して使います。[接続手順と校閲ルール](docs/plans/hiro.md) を参照してください。`node --experimental-strip-types --test tests/agents.test.mjs` で外部接続なしで確認できます。
 
 ## 開発の進め方
 
