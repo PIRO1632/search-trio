@@ -1,18 +1,28 @@
 import { Printer, ArrowRight } from 'lucide-react'
 import {
-  campaignCosts,
+  articleLeads,
+  campaigns,
   cpa,
   cpc,
+  ctr,
   fmt,
+  keywords,
   leadRates,
+  otherArticleLeads,
   queries,
   ranks,
+  restOf,
   spend,
+  store,
   topPages,
   unitCosts,
   visits,
   yen,
 } from '../ads/metrics'
+import { adImpressions, visitChanges } from '../ads/sample'
+
+const total = (values: number[]) => values.reduce((sum, n) => sum + n, 0)
+const man = (amount: number) => (amount / 10000).toFixed(1) + '万円'
 
 function Monthly({
   heading,
@@ -69,21 +79,28 @@ function Monthly({
     </section>
   )
 }
-function Breakdown({ title, rows, unit }: { title: string; rows: [string, number][]; unit: string }) {
+function Breakdown({
+  title,
+  note,
+  rows,
+}: {
+  title: string
+  note: string
+  rows: [string, number, string][]
+}) {
+  const max = Math.max(...rows.map(([, value]) => value))
   return (
     <section className="box reportCard">
       <h2>{title}</h2>
-      {rows.map(([name, value]) => (
+      <div className="foot">{note}</div>
+      {rows.map(([name, value, label]) => (
         <div className="breakdown" key={name}>
           <div className="row">
             {name}
-            <b>
-              {value}
-              {unit}
-            </b>
+            <b>{label}</b>
           </div>
           <div className="track">
-            <div style={{ width: (value / rows[0][1]) * 100 + '%' }} />
+            <div style={{ width: (value / max) * 100 + '%' }} />
           </div>
         </div>
       ))}
@@ -91,24 +108,42 @@ function Breakdown({ title, rows, unit }: { title: string; rows: [string, number
   )
 }
 function QueryLinks({ seo = false }: { seo?: boolean }) {
-  const sorted = [...queries].sort((a, b) => (seo ? b.organic - a.organic : b.leads - a.leads))
+  const top = [...keywords]
+    .sort((a, b) => (seo ? b.organic - a.organic : b.leads - a.leads || b.cost - a.cost))
+    .slice(0, 8)
+  const figures = (r: typeof store) =>
+    seo
+      ? `${fmt(r.organic)} / ${fmt(r.impressions)} ・ ${ctr(r).toFixed(1)}%`
+      : `${yen(r.cost)} ・ ${r.leads}件 ・ ${cpa(r)}`
   return (
     <section className="box reportCard">
-      <h2>{seo ? '自然検索のクリック数' : '検索語別の広告成果'}</h2>
+      <h2>{seo ? '検索語別の自然検索クリック数 上位8語' : '検索語別の広告成果 上位8語'}</h2>
       <div className="foot">
+        2026年11月 ・{' '}
         {seo ? 'クリック数 / 表示回数 ・ クリック率' : '広告費 ・ 問い合わせ ・ 1件あたりの費用'}
       </div>
-      {sorted.map((r) => (
-        <a className="qLink" key={r.id} href={'#plan/' + r.id}>
-          <b>{r.query}</b>
-          <span>
-            {seo
-              ? `${r.organic} / ${r.impressions} ・ ${r.ctr.toFixed(1)}%`
-              : `${yen(r.cost)} ・ ${r.leads}件 ・ ${cpa(r)}`}
-          </span>
-          <ArrowRight size={15} />
-        </a>
-      ))}
+      {top.map((r) =>
+        r.writable ? (
+          <a className="qLink" key={r.id} href={'#plan/' + r.id}>
+            <b>{r.query}</b>
+            <span>{figures(r)}</span>
+            <ArrowRight size={15} />
+          </a>
+        ) : (
+          <div className="qLink" key={r.id}>
+            <b>{r.query}</b>
+            <span>{figures(r)}</span>
+          </div>
+        ),
+      )}
+      <div className="qLink">
+        <b>上位8語以外</b>
+        <span>{figures(restOf(top))}</span>
+      </div>
+      <div className="qLink">
+        <b>店舗全体</b>
+        <span>{figures(store)}</span>
+      </div>
     </section>
   )
 }
@@ -126,6 +161,13 @@ function Summary({ items }: { items: string[][] }) {
   )
 }
 function Seo() {
+  const recent = total(visits.slice(-3))
+  const lastYear = total(visits.slice(0, 3))
+  const spring = total(visits.slice(6, 9))
+  const rank = (from: number) => (total(ranks.slice(from, from + 3)) / 3).toFixed(1)
+  const peak = ((8 + visits.indexOf(Math.max(...visits))) % 12) + 1
+  const top = total(topPages.map(([, n]) => n))
+  const puncture = queries.find((r) => r.id === 'puncture')!
   return (
     <div className="report">
       <h2>
@@ -133,30 +175,49 @@ function Seo() {
       </h2>
       <Summary
         items={[
-          ['ブログ・解説ページの訪問', '4,280回', '前年同期 5,707回（25%減）'],
-          ['平均掲載順位', '8.6位', '前年同期 6.2位'],
-          ['記事経由の問い合わせ', '96件', '修理・点検が59%'],
+          [
+            'ブログ・解説ページの訪問',
+            fmt(recent) + '回',
+            `前年同期 ${fmt(lastYear)}回（${Math.round(100 * (1 - recent / lastYear))}%減）`,
+          ],
+          ['平均掲載順位', rank(12) + '位', `前年同期 ${rank(0)}位 ・ 月ごとの順位の平均`],
+          [
+            '記事経由の問い合わせ',
+            articleLeads + '件',
+            `上位${topPages.length}本で${Math.round((100 * top) / articleLeads)}%`,
+          ],
         ]}
       />
       <Monthly
         heading="自然検索からの月別訪問数"
         values={visits}
         unit=""
-        sublabel="下段は月ごとの平均掲載順位です。4月をピークに訪問が減っています。"
+        sublabel={`下段は月ごとの平均掲載順位です。${peak}月をピークに訪問が減っています。`}
         secondary={ranks}
         suffix="位"
       />
       <div className="split">
-        <Breakdown title="問い合わせにつながった記事 上位5本" rows={topPages} unit="件" />
+        <Breakdown
+          title={`問い合わせにつながった記事 上位${topPages.length}本`}
+          note={`2026年9月〜11月 ・ 合計 ${articleLeads}件`}
+          rows={[...topPages, ['その他の記事', otherArticleLeads] as [string, number]].map(
+            ([name, n]) => [name, n, n + '件'],
+          )}
+        />
         <QueryLinks seo />
       </div>
       <section className="box reportCard">
         <h2>春から秋にかけて訪問が減った理由</h2>
         <p>
-          3〜5月の7,840回から9〜11月の4,280回へ、3,560回減少しました。URL変更で開けない34記事で820回、上位2記事で1,640回、その他の記事で1,380回減り、新しい記事で280回増えました。
+          3〜5月の{fmt(spring)}回から9〜11月の{fmt(recent)}回へ、{fmt(spring - recent)}
+          回減少しました。URL変更で開けない{visitChanges.brokenPages}記事で{fmt(-visitChanges.broken)}
+          回、上位2記事で{fmt(-visitChanges.topTwo)}回、その他の記事で{fmt(-visitChanges.others)}
+          回減り、新しい記事で{fmt(visitChanges.added)}回増えました。
         </p>
         <p>
-          まずは変更前のURLから新しい記事に転送できるかを確認します。パンク修理の料金記事ではクリック率が8.4%から5.1%に落ちたため、タイトルと見出しも見直します。
+          まずは変更前のURLから新しい記事に転送できるかを確認します。「{puncture.query}」は11月に
+          {fmt(puncture.impressions)}回表示されてクリックは{puncture.organic}回（
+          {puncture.ctr.toFixed(1)}%）だったため、タイトルと見出しも見直します。
         </p>
         <a className="link" href="#plan/puncture">
           出張修理の記事を作成
@@ -167,6 +228,8 @@ function Seo() {
   )
 }
 function Ads() {
+  const chain = queries.find((r) => r.id === 'chain')!
+  const puncture = queries.find((r) => r.id === 'puncture')!
   return (
     <div className="report ads">
       <h2>
@@ -174,9 +237,13 @@ function Ads() {
       </h2>
       <Summary
         items={[
-          ['広告費', '28.5万円', '表示 18,400回'],
-          ['問い合わせ', '68件', '1,150クリック ・ 問い合わせ率 5.9%'],
-          ['問い合わせ単価', '4,191円', '1クリック 248円'],
+          ['広告費', man(store.cost), `表示 ${fmt(adImpressions)}回`],
+          [
+            '問い合わせ',
+            store.leads + '件',
+            `${fmt(store.paid)}クリック ・ 問い合わせ率 ${leadRates.at(-1)}%`,
+          ],
+          ['問い合わせ単価', cpa(store), `1クリック ${cpc.at(-1)}円`],
         ]}
       />
       <Monthly
@@ -188,7 +255,11 @@ function Ads() {
         suffix="円"
       />
       <div className="split">
-        <Breakdown title="広告費の内訳" rows={campaignCosts} unit="万円" />
+        <Breakdown
+          title="広告別の成果"
+          note="2026年11月 ・ 広告費 ・ 問い合わせ ・ 1件あたりの費用"
+          rows={campaigns.map((c) => [c.name, c.cost, `${man(c.cost)} ・ ${c.leads}件 ・ ${cpa(c)}`])}
+        />
         <QueryLinks />
       </div>
       <Monthly
@@ -202,8 +273,9 @@ function Ads() {
       <section className="box reportCard">
         <h2>広告費を見直すポイント</h2>
         <p>
-          「自転車 チェーン
-          手入れ」は25クリックで問い合わせが0件。広告の配信先を見直し、手入れについて調べている読者は記事で案内します。出張パンク修理は1件2,000円で、全体の平均を下回っています。
+          「{chain.query}」は{chain.paid}クリックで問い合わせが{chain.leads}件（1件あたりの費用は
+          {cpa(chain)}）。広告の配信先を見直し、手入れについて調べている読者は記事で案内します。「
+          {puncture.query}」は1件{cpa(puncture)}で、店舗全体の{cpa(store)}を下回っています。
         </p>
         <a className="link" href="#plan/chain">
           手入れの記事を作成
@@ -241,7 +313,7 @@ export function Reports({ tab }: { tab?: string }) {
       {tab !== 'ads' && <Seo />}
       {(tab === 'ads' || tab === 'all') && <Ads />}
       <p className="foot">
-        サンプル自転車店の架空データです。検索語別の数値は4語分で、店舗全体の集計とは範囲が異なります。
+        サンプル自転車店の架空データです。検索語別・広告別の数字は2026年11月分です。
       </p>
     </>
   )

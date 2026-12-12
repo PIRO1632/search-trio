@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, Workflow as WorkflowIcon, X } from 'lucide-react'
+import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, Store, Workflow as WorkflowIcon, X } from 'lucide-react'
 import { Dashboard } from './Dashboard'
+import { FactImpact, Facts } from './Facts'
 import { Reports } from './Reports'
 import { Choose, Planner, Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
@@ -14,6 +15,7 @@ const navigation = [
   { key: 'home', label: 'ダッシュボード', Icon: LayoutDashboard },
   { key: 'report', label: '分析レポート', Icon: ChartNoAxesCombined },
   { key: 'drafts', label: '記事一覧', Icon: FileText },
+  { key: 'facts', label: '店舗情報', Icon: Store },
   { key: 'workflow', label: '公開', Icon: WorkflowIcon },
 ]
 function App() {
@@ -24,7 +26,7 @@ function App() {
   const [page, id] = hash.slice(1).split('/')
   const active = ['drafts', 'edit', 'plan', 'new'].includes(page)
     ? 'drafts'
-    : page === 'report' || page === 'workflow'
+    : page === 'report' || page === 'facts' || page === 'workflow'
       ? page
       : 'home'
   const query = queries.find((q) => q.id === id)
@@ -97,6 +99,12 @@ function App() {
           <Reports tab={id} />
         ) : page === 'workflow' ? (
           <Workflow />
+        ) : page === 'facts' ? (
+          id ? (
+            <FactImpact key={id} id={id} />
+          ) : (
+            <Facts />
+          )
         ) : page === 'new' ? (
           <Choose />
         ) : page === 'plan' && query ? (
@@ -129,7 +137,7 @@ function App() {
           </p>
           <h3>数字の出どころ</h3>
           <p>
-            店舗全体の月次は架空の見本レポート、検索語別はサンプルCSVの4語分です。過去の広告クリック数・問い合わせ件数には広告費と単価からの概算を含みます。前年11月の広告費と単価は見本の比較欄を使っています。
+            すべて架空のデータです。公開されている広告費や検索順位の目安を参考に作りました。検索語別・広告別の数字は2026年11月分で、「その他」を足すと店舗全体と一致します。過去の広告クリック数と問い合わせ件数は、広告費と単価から計算した概算です。
           </p>
           <h3>提案の仕組み</h3>
           <p>

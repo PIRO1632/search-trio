@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express'
 import { createArticle } from './article.ts'
+import { neo4jFacts } from './facts.ts'
+import type { FactStore } from './facts.ts'
 import { neo4jJobs } from './jobs.ts'
 import type { JobStore } from './jobs.ts'
 import { createQueue } from './queue.ts'
@@ -22,6 +24,7 @@ const queryIds = new Set(
   ).map((row) => row.id),
 )
 
+const factId = /^F[1-9]\d{0,3}$/
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 function page(res: Response, file: string) {
@@ -61,6 +64,7 @@ const onError: ErrorRequestHandler = (error, _req, res, next) => {
 export function createApp(
   create: typeof createArticle,
   store: JobStore,
+  facts: FactStore,
   publishing?: { config: WorkflowConfig; token: string },
 ) {
   const queue = createQueue(create, store)
@@ -89,6 +93,12 @@ export function createApp(
     const job = uuid.test(req.params.id) && (await queue.find(req.params.id))
     if (!job) return next()
     res.json(job)
+  })
+  app.get('/api/facts', async (_req, res) => void res.json(await facts.list()))
+  app.get('/api/facts/:id/sections', async (req, res, next) => {
+    const found = factId.test(req.params.id) && (await facts.sections(req.params.id))
+    if (!found) return next()
+    res.json(found)
   })
   if (workflow && publishing) app.use(workflowRoutes(workflow, publishing.token, sameOriginJson))
   app.use((_req, res) => void res.status(404).json({ error: '見つかりません。' }))
@@ -122,7 +132,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (workflowFile && (!token || token.length < 24))
     throw new Error('SEARCH_TRIO_WORKFLOW_TOKEN に24文字以上のアクセスキーを指定してください')
   const publishing = workflowFile && token ? { config: loadWorkflowConfig(workflowFile, queryIds), token } : undefined
-  createApp(createArticle, neo4jJobs(serverId), publishing).listen(port, '127.0.0.1', () =>
+  createApp(createArticle, neo4jJobs(serverId), neo4jFacts, publishing).listen(port, '127.0.0.1', () =>
     console.log(`http://localhost:${port} を開いてください`),
   )
 }

@@ -2,6 +2,8 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import * as data from '../ads/metrics.ts'
+import { visitChanges } from '../ads/sample.ts'
 const url = new URL('../dist/index.html', import.meta.url).href
 const rows = JSON.parse(await readFile(new URL('../graph/results.json', import.meta.url)))
 let browser
@@ -43,6 +45,48 @@ test('all CSV rows and graph output agree', async () => {
     ['puncture', 'tires'],
   )
 })
+const sum = (list, key) => list.reduce((total, row) => total + row[key], 0)
+test('sample totals agree across keywords, campaigns, articles and months', () => {
+  const { store, campaigns, keywords, restQueries } = data
+  assert.equal(keywords.length, 20)
+  assert.equal(new Set(keywords.map((r) => r.query)).size, keywords.length)
+  for (const key of ['paid', 'cost', 'leads', 'impressions', 'organic']) {
+    assert.equal(sum(keywords, key) + restQueries[key], store[key], key)
+    assert.ok(restQueries[key] > 0, key)
+  }
+  for (const key of ['paid', 'cost', 'leads']) {
+    assert.equal(sum(campaigns, key), store[key], key)
+    for (const c of campaigns) {
+      const own = keywords.filter((r) => r.campaign === c.name)
+      assert.ok(sum(own, key) <= c[key], c.name + ' ' + key)
+    }
+  }
+  for (const r of keywords) {
+    assert.ok(
+      campaigns.some((c) => c.name === r.campaign),
+      r.campaign,
+    )
+    assert.ok(r.leads <= r.paid && r.organic <= r.impressions, r.query)
+  }
+  assert.ok(data.otherArticleLeads > 0)
+  assert.equal(
+    data.topPages.reduce((n, [, v]) => n + v, data.otherArticleLeads),
+    data.articleLeads,
+  )
+  assert.equal(data.visits.at(-1), store.organic)
+  assert.equal(data.leads.at(-1), store.leads)
+  const visits = (from, to) => data.visits.slice(from, to).reduce((a, b) => a + b, 0)
+  const { broken, topTwo, others, added } = visitChanges
+  assert.equal(visits(12, 15) - visits(6, 9), broken + topTwo + others + added)
+})
+test('keyword table shows totals and links only the writable queries', async (t) => {
+  const p = await open(t)
+  assert.equal(await p.locator('tbody tr').count(), data.keywords.length)
+  assert.equal(await p.locator('tbody .link').count(), rows.length)
+  assert.match(await p.locator('tfoot').innerText(), /その他の検索語[\s\S]*店舗全体\s+68件\s+¥285,000/)
+  await p.getByLabel('キーワードを検索').fill('電動')
+  assert.equal(await p.locator('tfoot').count(), 0)
+})
 test('compare, trend, recommendations, filter and reports', async (t) => {
   const p = await open(t)
   await p.getByLabel('比較期間').selectOption('1')
@@ -57,7 +101,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   assert.match(await p.locator('.suggestion').innerText(), /タイヤ/)
   await p.getByLabel('キーワードを検索').fill('該当なし')
   await p.getByText('検索をクリア').click()
-  await p.getByLabel('キーワードを検索').fill('自転車　調整')
+  await p.getByLabel('キーワードを検索').fill('ブレーキ　調整')
   assert.equal(await p.locator('tbody tr').count(), 1)
   await p.getByLabel('キーワードを検索').fill('')
   await p.locator('th button').first().click()
@@ -69,7 +113,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   await p.getByText('すべて表示').click()
   await p.locator('.report').nth(1).waitFor()
   assert.equal(await p.locator('.monthBars').count(), 3)
-  await p.locator('.qLink').first().click()
+  await p.locator('a.qLink').first().click()
   await p.getByRole('button', { name: '本文を作成' }).waitFor()
 })
 for (const [i, r] of rows.entries())
@@ -112,7 +156,7 @@ for (const [i, r] of rows.entries())
   })
 test('responsive pages', async (t) => {
   const p = await open(t)
-  for (const width of [320, 390, 728, 800, 945, 1280]) {
+  for (const width of [320, 376, 390, 440, 728, 781, 800, 945, 1001, 1101, 1280]) {
     await p.setViewportSize({ width, height: 850 })
     for (const route of ['home', 'report/all', 'plan/puncture', 'new', 'drafts']) {
       await p.goto(url + '#' + route)
@@ -244,4 +288,61 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.getByRole('button', { name: '本文を作成' }).click()
   await page.locator('.editor textarea').waitFor()
   assert.equal(await page.locator('.grounds').count(), 0)
+})
+
+test('facts lead to the sections written from them', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
+  t.after(() => page.close())
+  page.setDefaultTimeout(4500)
+  const html = await readFile(new URL(url), 'utf8')
+  const facts = [
+    { id: 'F3', text: '出張料は1,100円。', articles: 1, sections: 2 },
+    { id: 'F4', text: '使われていない情報。', articles: 0, sections: 0 },
+  ]
+  const article = {
+    id: 'a1',
+    title: '出張修理の記事',
+    query: '自転車 パンク 出張修理',
+    sections: [
+      { heading: '出張料', text: '出張料の本文' },
+      { heading: 'まとめ', text: 'まとめの本文' },
+    ],
+  }
+  const replies = {
+    '/api/facts': { json: facts },
+    '/api/facts/F3/sections': { json: { ...facts[0], articles: [article] } },
+    '/api/facts/F4/sections': { json: { ...facts[1], articles: [] } },
+    '/api/facts/F99/sections': { status: 404, json: { error: '見つかりません。' } },
+  }
+  const calls = []
+  await page.route('http://localhost/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
+    calls.push(pathname)
+    return route.fulfill(replies[pathname])
+  })
+  await page.goto('http://localhost/')
+  await page.locator('.metric').first().waitFor()
+  assert.deepEqual(calls, [])
+
+  const main = page.locator('main')
+  await page.getByRole('link', { name: '店舗情報', exact: true }).click()
+  await page.getByText('1記事・2段落').waitFor()
+  assert.match(await main.innerText(), /使われていない情報。[^]*記録なし/)
+  await page.getByText(facts[0].text).click()
+  await page.getByText('1本の記事の2段落に、この情報を使った記録があります。').waitFor()
+  const shown = await main.innerText()
+  for (const text of [facts[0].text, article.title, article.query, '出張料の本文', 'まとめの本文'])
+    assert.ok(shown.includes(text), text)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+
+  await page.goto('http://localhost/#facts/F4')
+  await page.getByText('この情報を使った記録のある段落はありません。').waitFor()
+  await page.goto('http://localhost/#facts/F99')
+  await page.getByText('見つかりません。').waitFor()
+  replies['/api/facts'] = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
+  await page.goto('http://localhost/#facts')
+  await page.getByText('サーバーにつながりませんでした。').waitFor()
+  await page.goto(url + '#facts')
+  await page.getByText('サーバーにつながりませんでした。').waitFor()
 })
