@@ -452,8 +452,8 @@ test('facts lead to the sections written from them', async (t) => {
   page.setDefaultTimeout(4500)
   const html = await readFile(new URL(url), 'utf8')
   const facts = [
-    { id: 'F3', text: '出張料は1,100円。', articles: 1, sections: 2 },
-    { id: 'F4', text: '使われていない情報。', articles: 0, sections: 0 },
+    { id: 'F3', text: '出張料は1,100円。', topics: ['出張料金'], articles: 1, sections: 2 },
+    { id: 'F4', text: '使われていない情報。', topics: [], articles: 0, sections: 0 },
   ]
   const article = {
     id: 'a1',
@@ -483,7 +483,8 @@ test('facts lead to the sections written from them', async (t) => {
 
   const main = page.locator('main')
   await page.getByRole('link', { name: '店舗情報', exact: true }).click()
-  await page.getByText('1記事・2段落').waitFor()
+  await page.getByText('1本の記事で使用').waitFor()
+  assert.match(await main.innerText(), /出張料金[^]*出張料は1,100円。[^]*2段落/)
   assert.match(await main.innerText(), /使われていない情報。[^]*記録なし/)
   await page.getByText(facts[0].text).click()
   await page.getByText('1本の記事の2段落に、この情報を使った記録があります。').waitFor()
