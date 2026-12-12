@@ -1,4 +1,4 @@
-import { Printer, ArrowRight } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import {
   articleLeads,
   campaigns,
@@ -122,20 +122,12 @@ function QueryLinks({ seo = false }: { seo?: boolean }) {
         2026年11月 ・{' '}
         {seo ? 'クリック数 / 表示回数 ・ クリック率' : '広告費 ・ 問い合わせ ・ 1件あたりの費用'}
       </div>
-      {top.map((r) =>
-        r.writable ? (
-          <a className="qLink" key={r.id} href={'#plan/' + r.id}>
-            <b>{r.query}</b>
-            <span>{figures(r)}</span>
-            <ArrowRight size={15} />
-          </a>
-        ) : (
-          <div className="qLink" key={r.id}>
-            <b>{r.query}</b>
-            <span>{figures(r)}</span>
-          </div>
-        ),
-      )}
+      {top.map((r) => (
+        <div className="qLink" key={r.id}>
+          <b>{r.query}</b>
+          <span>{figures(r)}</span>
+        </div>
+      ))}
       <div className="qLink">
         <b>上位8語以外</b>
         <span>{figures(restOf(top))}</span>
@@ -219,10 +211,6 @@ function Seo() {
           {fmt(puncture.impressions)}回表示されてクリックは{puncture.organic}回（
           {puncture.ctr.toFixed(1)}%）だったため、タイトルと見出しも見直します。
         </p>
-        <a className="link" href="#plan/puncture">
-          出張修理の記事を作成
-          <ArrowRight size={16} />
-        </a>
       </section>
     </div>
   )
@@ -277,10 +265,6 @@ function Ads() {
           {cpa(chain)}）。広告の配信先を見直し、手入れについて調べている読者は記事で案内します。「
           {puncture.query}」は1件{cpa(puncture)}で、店舗全体の{cpa(store)}を下回っています。
         </p>
-        <a className="link" href="#plan/chain">
-          手入れの記事を作成
-          <ArrowRight size={16} />
-        </a>
       </section>
     </div>
   )

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
 import { createApp } from '../server/index.ts'
 import { publishToCms } from '../server/workflow-cms.ts'
 import { createWorkflow } from '../server/workflow.ts'
@@ -208,58 +207,16 @@ test('CMS timeout after writing reconciles the same revision without publishing 
   assert.equal(cache.writes, 1)
 })
 
-test('the mobile workflow screen changes modes and opens the published article', async (t) => {
-  const config = configFor(t)
-  const server = createApp(makeArticle(), jobs, facts, { config, token })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  t.after(() => {
-    server.closeAllConnections()
-    server.close()
-  })
-  const browser = await chromium.launch(
-    process.env.TRIO_BROWSER ? { channel: process.env.TRIO_BROWSER } : {},
-  )
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  const base = 'http://127.0.0.1:' + server.address().port
-  await page.goto(base + '/#workflow')
-  await page.getByLabel('ワークフローのアクセスキー').fill(token)
-  await page.getByRole('button', { name: '開く', exact: true }).click()
-  await page.getByRole('button', { name: 'リサーチを開始' }).click()
-  await page.getByText('承認待ち', { exact: true }).waitFor({ timeout: 8000 })
-  assert.equal(await page.getByRole('link', { name: '公開記事を開く' }).count(), 0)
-  await page.getByText('校閲済み原稿を確認（98点）').click()
-  await page.getByText('根拠ID F3').waitFor()
-  await page.getByRole('button', { name: 'この版を承認して公開' }).click()
-  const link = page.getByRole('link', { name: '公開記事を開く' })
-  await link.waitFor({ timeout: 8000 })
-  assert.equal((await fetch(base + (await link.getAttribute('href')))).status, 200)
-  await page.getByLabel('実行モード').selectOption('autonomous')
-  await page.getByRole('button', { name: 'モードを保存' }).click()
-  await page.getByText('条件を満たした原稿は、記事ごとの承認操作なしで公開します。').waitFor()
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  assert.equal(overflow, 0)
-  assert.deepEqual(errors, [])
-})
-
-test('アクセスキーのない設定では、鍵を聞かずに公開まで進む', async (t) => {
-  const config = configFor(t)
-  const server = createApp(makeArticle(), jobs, facts, { config })
+test('設定がなければ、公開ワークフローの API は動かない', async (t) => {
+  const server = createApp(makeArticle(), jobs, facts)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
     server.close()
   })
-  const browser = await chromium.launch(
-    process.env.TRIO_BROWSER ? { channel: process.env.TRIO_BROWSER } : {},
-  )
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  await page.goto(`http://127.0.0.1:${server.address().port}/#workflow`)
-  await page.getByRole('button', { name: 'リサーチを開始' }).click()
-  await page.getByRole('button', { name: 'この版を承認して公開' }).click()
-  await page.getByRole('link', { name: '公開記事を開く' }).waitFor()
-  assert.equal(await page.getByLabel('ワークフローのアクセスキー').count(), 0)
+  const path = `http://127.0.0.1:${server.address().port}/api/workflows`
+  assert.equal((await fetch(path)).status, 404)
+  const headers = { 'content-type': 'application/json' }
+  const posted = await fetch(path, { method: 'POST', headers, body: JSON.stringify(manual('one')) })
+  assert.equal(posted.status, 404)
 })

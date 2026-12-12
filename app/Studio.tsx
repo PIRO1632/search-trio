@@ -1,66 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Copy,
-  Download,
-  Eye,
-  FileText,
-  PenLine,
-  Trash2,
-} from 'lucide-react'
-import { actions, queries, type Query } from '../ads/metrics'
+import { Check, ChevronRight, Copy, Download, Eye, FileText, PenLine, Trash2 } from 'lucide-react'
+import { queries } from '../ads/metrics'
 import { changedSincePost, postOf, markdown, download, type Draft, type Ground } from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
 
-export function Choose() {
-  return (
-    <div className="narrow">
-      <div className="titleRow">
-        <h1>記事のテーマを選択</h1>
-      </div>
-      <section className="box choices">
-        {queries.map((r) => (
-          <a href={'#plan/' + r.id} key={r.id}>
-            <div>
-              <h2>{r.query}</h2>
-              <p>{r.intent}</p>
-            </div>
-            <span className={'tag ' + r.action}>{actions[r.action]}</span>
-            <ChevronRight size={19} />
-          </a>
-        ))}
-      </section>
-      <a className="link back" href="#home">
-        <ArrowLeft size={15} />
-        ダッシュボードに戻る
-      </a>
-    </div>
-  )
-}
-export function Planner({ item, children }: { item: Query; children: ReactNode }) {
-  return (
-    <>
-      <div className="row titleRow">
-        <h1>記事を作成</h1>
-        <a className="link" href="#new">
-          テーマを変更
-          <ChevronRight size={14} />
-        </a>
-      </div>
-      <div className="intent topicIntent">
-        <b>読者が知りたいこと</b>
-        {item.intent}
-      </div>
-      {children}
-      <Evidence item={item} />
-    </>
-  )
-}
 function Posting({ draft, save }: { draft: Draft; save: Save }) {
   const { post } = draft
   const changed = changedSincePost(draft)
@@ -74,7 +19,7 @@ function Posting({ draft, save }: { draft: Draft; save: Save }) {
               ? new Date(post.at).toLocaleString('ja-JP') +
                 (changed ? ' に投稿した内容と、今の下書きが違います。' : ' に投稿しました。')
               : post?.status === 'held'
-                ? '根拠の記録がない段落があるため、自動モードでの投稿を止めました。「段落ごとの根拠」を見て内容を確かめてから投稿してください。'
+                ? '根拠の記録がない段落があるため、投稿を止めました。「段落ごとの根拠」を見て内容を確かめてから投稿してください。'
                 : '内容を確かめてから投稿してください。'}
           </p>
         </div>
@@ -243,10 +188,6 @@ export function Drafts({
     <>
       <div className="row titleRow">
         <h1>記事一覧</h1>
-        <a className="primary" href="#new">
-          <PenLine size={16} />
-          記事を作成
-        </a>
       </div>
       {children}
       <section className="box">
@@ -254,11 +195,7 @@ export function Drafts({
           <div className="empty">
             <FileText size={38} />
             <h2>下書きはまだありません</h2>
-            <p>キーワードを選ぶと、記事の構成から本文まで作れます。</p>
-            <a href="#new" className="link">
-              テーマを選ぶ
-              <ArrowRight size={16} />
-            </a>
+            <p>「AIエージェント」で作った記事が、ここに並びます。</p>
           </div>
         ) : (
           [...drafts]

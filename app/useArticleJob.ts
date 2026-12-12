@@ -3,7 +3,7 @@ import { agents, retrySteps } from '../agents'
 import { groundsOf } from './article'
 import { useSources } from './useSources'
 import { queries } from '../ads/metrics'
-import { fullyGrounded, postOf, readMode, writeMode, type Mode, type Draft } from '../seo/compose'
+import type { Draft } from '../seo/compose'
 import type { Step } from '../server/article'
 
 export const offline = location.protocol === 'file:'
@@ -21,8 +21,6 @@ type Job = {
   message?: string
   draftId?: string
   demo?: boolean
-  mode: Mode
-  postStatus?: 'posted' | 'held'
 }
 
 // Only remember the pending request. Neither the server response nor editor fields go here.
@@ -30,8 +28,8 @@ const pendingKey = 'search-trio:pending-article'
 function remember(job?: Job) {
   try {
     if (job) {
-      const { id, queryId, started, mode } = job
-      sessionStorage.setItem(pendingKey, JSON.stringify({ id, queryId, started, mode }))
+      const { id, queryId, started } = job
+      sessionStorage.setItem(pendingKey, JSON.stringify({ id, queryId, started }))
     } else sessionStorage.removeItem(pendingKey)
   } catch {
     // Navigation still works in memory when browser storage is unavailable.
@@ -41,7 +39,7 @@ function remember(job?: Job) {
 function restore(): Job | null {
   if (offline) return null
   try {
-    const { id, queryId, started, mode } = JSON.parse(sessionStorage.getItem(pendingKey) ?? '{}')
+    const { id, queryId, started } = JSON.parse(sessionStorage.getItem(pendingKey) ?? '{}')
     if (
       typeof id === 'string' &&
       id &&
@@ -52,7 +50,6 @@ function restore(): Job | null {
         id,
         queryId,
         started,
-        mode: mode === 'auto' ? 'auto' : 'confirm',
         status: 'checking',
         steps: [],
       }
@@ -81,32 +78,20 @@ function validSteps(steps: unknown): steps is Progress[] {
 export function useArticleJob(save: (draft: Draft) => void) {
   const sources = useSources(offline)
   const [job, setJob] = useState(restore)
-  const [selectedMode, setMode] = useState(readMode)
   const posting = useRef(false)
-  // Only open the editor automatically if the user stayed on the initiating plan.
-  const autoOpen = useRef(false)
-  useEffect(() => {
-    const leave = () => {
-      autoOpen.current = false
-    }
-    window.addEventListener('hashchange', leave)
-    return () => window.removeEventListener('hashchange', leave)
-  }, [])
   const saveResult = useEffectEvent(save)
   const busy = !!job && !job.ended
-  const mode = busy ? job.mode : selectedMode
   const currentId = busy && job.status !== 'unknown' ? job.id : undefined
   const queryId = job?.queryId
 
   async function start(queryId: string) {
     if (busy || posting.current || sources.analyzing) return
-    const request = { queryId, mode, started: Date.now(), steps: [] }
+    const request = { queryId, started: Date.now(), steps: [] }
     if (offline) {
       setJob({ ...request, status: 'running', demo: true })
       return
     }
 
-    autoOpen.current = location.hash === '#plan/' + queryId
     posting.current = true
     setJob({ ...request, status: 'starting' })
     try {
@@ -183,7 +168,6 @@ export function useArticleJob(save: (draft: Draft) => void) {
         if (status !== 'done' && status !== 'error') throw Error()
         const ended = Date.now()
         let draftId: string | undefined
-        let postStatus: Job['postStatus']
         if (status === 'done') {
           if (
             typeof article?.title !== 'string' ||
@@ -213,12 +197,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
             body: article.body,
             grounds: groundsOf({ status, steps, article, evidence }),
           }
-          if (mode === 'auto') {
-            draft.post = fullyGrounded(draft.grounds ?? []) ? postOf(draft) : { status: 'held' }
-            postStatus = draft.post.status
-          }
           saveResult(draft)
-          if (autoOpen.current && location.hash === '#plan/' + queryId) location.hash = 'edit/' + draftId
         }
         remember()
         setJob(
@@ -229,7 +208,6 @@ export function useArticleJob(save: (draft: Draft) => void) {
               steps,
               ended,
               draftId,
-              postStatus,
               message: typeof error === 'string' ? error : undefined,
             },
         )
@@ -242,7 +220,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [currentId, queryId, mode])
+  }, [currentId, queryId])
 
   // Explicitly requested playback in the standalone file. Never creates a draft or a server job.
   const playing = busy && job.demo
@@ -279,11 +257,6 @@ export function useArticleJob(save: (draft: Draft) => void) {
   return {
     job,
     sources,
-    mode,
-    chooseMode: (value: Mode) => {
-      setMode(value)
-      writeMode(value)
-    },
     busy,
     start,
     check: () => setJob((prev) => prev && { ...prev, status: 'checking' }),
