@@ -29,6 +29,27 @@ async function open(t, width = 1366) {
   await page.locator('.metric').first().waitFor()
   return page
 }
+// 画面を http で開き、サーバーの応答だけを差し替える
+async function serve(page, api) {
+  const html = await readFile(new URL(url), 'utf8')
+  await page.route('http://localhost/**', (route) =>
+    new URL(route.request().url()).pathname.startsWith('/api/')
+      ? route.fulfill(api(route.request()))
+      : route.fulfill({ contentType: 'text/html', body: html }),
+  )
+}
+const written = {
+  status: 'done',
+  steps: [],
+  article: {
+    title: 'AIの題名',
+    body: '## 料金\n\n本文',
+    sections: [{ heading: '料金', text: '本文', sources: ['F3'] }],
+  },
+  evidence: [{ facts: [{ id: 'F3', text: '出張料' }], voice: { id: 'V1', text: '声' } }],
+}
+const writesArticle = (request) =>
+  request.method() === 'POST' ? { status: 202, json: { id: 'a1' } } : { json: written }
 test('all CSV rows and graph output agree', async () => {
   const csv = await readFile(new URL('../examples/search.csv', import.meta.url), 'utf8')
   const [, ...lines] = csv.trim().split(/\r?\n/)
@@ -114,25 +135,28 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   await p.locator('.report').nth(1).waitFor()
   assert.equal(await p.locator('.monthBars').count(), 3)
   await p.locator('a.qLink').first().click()
-  await p.getByRole('button', { name: '本文を作成' }).waitFor()
+  await p.getByRole('button', { name: '記事を作成' }).waitFor()
 })
 for (const [i, r] of rows.entries())
   test('edit, persist, preview and export ' + r.id, async (t) => {
-    const p = await open(t, i % 2 === 0 ? 1280 : 390)
+    const p = await browser.newPage({ viewport: { width: i % 2 === 0 ? 1280 : 390, height: 880 } })
+    t.after(() => p.close())
+    p.setDefaultTimeout(4500)
+    await serve(p, writesArticle)
+    await p.goto('http://localhost/')
     if (!i) await p.getByText('このテーマで記事を作成').click()
     else await p.getByLabel(r.query + 'の記事を作成').click()
-    await p.getByRole('button', { name: '本文を作成' }).waitFor()
-    assert.match(await p.locator('.evidence').innerText(), new RegExp(r.query))
-    await p.getByLabel('見出し1', { exact: true }).fill(r.missing[0])
-    const excluded = await p.getByLabel('見出し2', { exact: true }).inputValue()
-    await p.getByLabel('見出し2を含める').uncheck()
-    await p.getByLabel('店舗からのご案内', { exact: false }).fill('予約は店頭で。')
-    await p.getByRole('button', { name: '本文を作成' }).click()
+    const create = p.getByRole('button', { name: '記事を作成' })
+    await create.waitFor()
+    assert.ok((await p.locator('.intent').innerText()).includes(r.intent))
+    const evidence = await p.locator('.evidence').innerText()
+    for (const text of [r.query, ...r.missing]) assert.ok(evidence.includes(text), text)
+    assert.equal(await p.locator('main input:not([type=radio]), main textarea').count(), 0)
+    assert.equal(await p.getByRole('button', { name: '本文を作成' }).count(), 0)
+    await create.click()
     const area = p.locator('.editor textarea')
     const body = await area.inputValue()
-    assert.ok(
-      body.includes('## ' + r.missing[0]) && body.includes('予約は店頭で。') && !body.includes(excluded),
-    )
+    assert.equal(body, written.article.body)
     await area.fill(body + '\n\n追記 <script>test</script>')
     await p.getByText('プレビュー', { exact: true }).click()
     assert.match(await p.locator('article').innerText(), /<script>test/)
@@ -178,8 +202,11 @@ test('responsive pages', async (t) => {
     }
   }
 })
-test('private mode without storage still allows local download', async (t) => {
-  const p = await open(t)
+test('private mode without storage still allows choosing a mode, writing and local download', async (t) => {
+  const p = await browser.newPage()
+  t.after(() => p.close())
+  p.setDefaultTimeout(4500)
+  await serve(p, writesArticle)
   await p.addInitScript(() =>
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -187,10 +214,10 @@ test('private mode without storage still allows local download', async (t) => {
       },
     }),
   )
-  await p.reload()
-  await p.getByText('このテーマで記事を作成').click()
-  await p.getByRole('button', { name: '本文を作成' }).click()
-  await p.locator('.editor textarea').waitFor()
+  await p.goto('http://localhost/#plan/puncture')
+  await p.getByRole('radio', { name: '自動モード' }).check()
+  await p.getByRole('button', { name: '記事を作成' }).click()
+  await p.locator('.posting').getByText('投稿済み（デモ）', { exact: true }).waitFor()
   assert.match(await p.getByRole('alert').innerText(), /保存できません/)
   const download = p.waitForEvent('download')
   await p.getByRole('button', { name: 'Markdownを保存' }).click()
@@ -225,7 +252,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     calls.push([request.method(), pathname, request.postDataJSON()])
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
-  const button = page.getByRole('button', { name: '記事を投稿' })
+  const button = page.getByRole('button', { name: '記事を作成' })
   const working = page.getByText('エージェント「write」が作業中')
 
   await page.goto('http://localhost/#plan/puncture')
@@ -273,7 +300,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   const fails = async (message) => {
     await button.click()
     await page.getByText(message).waitFor()
-    await page.getByText('「本文を作成」なら').waitFor()
+    await page.getByText('もう一度押すと、やり直せます').waitFor()
     assert.ok(await button.isEnabled())
   }
   await page.goto('http://localhost/#plan/brakes')
@@ -285,34 +312,22 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await fails('AIのサーバーにつながりませんでした。')
   await page.goto(url + '#plan/brakes')
   await fails('AIのサーバーにつながりませんでした。')
-  await page.getByRole('button', { name: '本文を作成' }).click()
-  await page.locator('.editor textarea').waitFor()
-  assert.equal(await page.locator('.grounds').count(), 0)
 })
 
 test('posting follows the chosen mode and stops on sections without grounds', async (t) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
   t.after(() => page.close())
   page.setDefaultTimeout(4500)
-  const html = await readFile(new URL(url), 'utf8')
-  const section = { heading: '料金', text: '本文', sources: ['F3'] }
-  const evidence = [{ facts: [{ id: 'F3', text: '出張料' }], voice: { id: 'V1', text: '声' } }]
-  const doneWith = (...sections) => ({
-    status: 'done',
-    steps: [],
-    article: { title: 'AIの題名', body: '## 料金\n\n本文', sections },
-    evidence,
-  })
+  const [section] = written.article.sections
+  const doneWith = (...sections) => ({ ...written, article: { ...written.article, sections } })
   let job
   let posts = 0
-  await page.route('http://localhost/**', (route) => {
-    const { pathname } = new URL(route.request().url())
-    if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
-    if (route.request().method() !== 'POST') return route.fulfill({ json: job })
+  await serve(page, (request) => {
+    if (request.method() !== 'POST') return { json: job }
     posts++
-    return route.fulfill({ status: 202, json: { id: 'a1' } })
+    return { status: 202, json: { id: 'a1' } }
   })
-  const button = page.getByRole('button', { name: '記事を投稿' })
+  const button = page.getByRole('button', { name: '記事を作成' })
   const confirm = page.getByRole('radio', { name: '確認モード' })
   const auto = page.getByRole('radio', { name: '自動モード' })
   const posting = page.locator('.posting')
@@ -365,8 +380,6 @@ test('posting follows the chosen mode and stops on sections without grounds', as
   await confirm.focus()
   await page.keyboard.press('ArrowDown')
   assert.ok(await auto.isChecked())
-  await page.keyboard.press('Enter')
-  assert.equal(new URL(page.url()).hash, '#plan/tires')
   await page.reload()
   await button.waitFor()
   assert.ok(await auto.isChecked())
@@ -415,24 +428,10 @@ test('drafts saved before posting existed still open, edit and post', async (t) 
   assert.match(await p.locator('.draft').innerText(), /前の記事\s+下書き/)
   await p.locator('.draft a').first().click()
   await p.locator('.editor textarea').fill('直した本文')
+  assert.equal(await p.locator('.grounds').count(), 0)
   await p.getByText('まだ投稿していません').waitFor()
   await p.getByRole('button', { name: '投稿する', exact: true }).click()
   await p.locator('.posting').getByText('投稿済み（デモ）', { exact: true }).waitFor()
-})
-test('the mode can be chosen when the browser blocks storage', async (t) => {
-  const p = await open(t)
-  await p.addInitScript(() =>
-    Object.defineProperty(window, 'localStorage', {
-      get() {
-        throw Error('Blocked')
-      },
-    }),
-  )
-  await p.goto(url + '#plan/puncture')
-  await p.reload()
-  const auto = p.getByRole('radio', { name: '自動モード' })
-  await auto.check()
-  assert.ok(await auto.isChecked())
 })
 
 test('facts lead to the sections written from them', async (t) => {

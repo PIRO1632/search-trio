@@ -1,11 +1,4 @@
 import articles from './articles.json'
-export const articleFor = (key: string) => articles[key as keyof typeof articles]
-export type Plan = {
-  title: string
-  headings: { label: string; include: boolean }[]
-  note: string
-  compact: boolean
-}
 export type Ground = { heading: string; sources: { id: string; kind: 'fact' | 'voice'; text: string }[] }
 export type Post = { status: 'held' } | { status: 'posted'; at: number; title: string; body: string }
 export type Draft = {
@@ -27,31 +20,6 @@ export const changedSincePost = ({ title, body, post }: Draft) =>
   post?.status === 'posted' && (post.title !== title || post.body !== body)
 export const fullyGrounded = (grounds: Ground[]) =>
   grounds.length > 0 && grounds.every((g) => g.sources.length > 0)
-export function planFor(key: string): Plan {
-  const article = articleFor(key)
-  return {
-    title: article.title,
-    headings: article.sections.map((s) => ({ label: s.heading, include: true })),
-    note: '',
-    compact: false,
-  }
-}
-export function compose(key: string, plan: Plan): Draft {
-  const article = articleFor(key)
-  const sections = plan.headings.flatMap((h, i) => {
-    if (!h.include) return []
-    const body = article.sections[i].text
-    return ['## ' + h.label.trim(), plan.compact ? body.split('\n\n')[0] : body]
-  })
-  const note = plan.note.trim() ? ['## 店舗からのご案内', plan.note.trim()] : []
-  return {
-    id: crypto.randomUUID(),
-    queryId: key,
-    updated: Date.now(),
-    title: plan.title.trim(),
-    body: [article.intro, ...sections, ...note].join('\n\n'),
-  }
-}
 
 const prefix = 'search-trio:v1:'
 export function readDrafts() {
