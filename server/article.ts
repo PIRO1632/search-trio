@@ -1,0 +1,73 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { agents } from '../agents/index.ts'
+import { cypher } from './neo4j.ts'
+import { runAgent } from './nebius.ts'
+
+const read = (file: string) => readFileSync(new URL('../graph/' + file, import.meta.url), 'utf8')
+const evidenceQuery = read('evidence.cypher')
+const saveQuery = read('article.cypher')
+
+type Source = { id: string; text: string }
+export type Evidence = {
+  topic: string
+  missing: boolean
+  facts: Source[]
+  voice: Source & { score: number }
+  related: string[]
+}
+export type Section = { heading: string; text: string; sources: string[] }
+export type Step = {
+  name: string
+  model: string
+  status: 'running' | 'done'
+  ms?: number
+  output?: unknown
+}
+export type Article = { id: string; title: string; body: string; sections: Section[] }
+
+// Models wrap ids in prose ("facts: F2, F9") or invent them. Keep only ids that were handed over.
+export function citedIds(cited: string[] | undefined, known: string[]) {
+  const words = new Set((cited ?? []).join(' ').match(/[A-Za-z0-9]+/g))
+  return [...new Set(known)].filter((id) => words.has(id))
+}
+
+export async function createArticle(queryId: string, onProgress: (steps: Step[]) => void = () => {}) {
+  const [query] = await cypher<{ query: string; intent: string }>(
+    'MATCH (q:Query {id: $queryId}) RETURN q.text AS query, q.intent AS intent',
+    { queryId },
+  )
+  if (!query) throw new Error('検索語が見つかりません: ' + queryId)
+  const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
+
+  const steps: Step[] = []
+  const outputs: Record<string, unknown> = {}
+  for (const agent of agents) {
+    const step: Step = { name: agent.name, model: agent.model, status: 'running' }
+    steps.push(step)
+    onProgress(steps)
+    const started = Date.now()
+    step.output = outputs[agent.name] = await runAgent(agent, { ...query, evidence, outputs })
+    step.ms = Date.now() - started
+    step.status = 'done'
+    onProgress(steps)
+  }
+
+  const { title, sections } = steps.at(-1)?.output as { title: string; sections: Section[] }
+  if (!title || !sections?.length)
+    throw new Error('最後のエージェントは title と sections を返してください')
+  const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
+  const grounded = sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) }))
+  const article: Article = {
+    id: randomUUID(),
+    title,
+    body: grounded.map((s) => `## ${s.heading}\n\n${s.text}`).join('\n\n'),
+    sections: grounded,
+  }
+  await cypher(saveQuery, {
+    queryId,
+    article,
+    steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
+  })
+  return { article, evidence, steps }
+}

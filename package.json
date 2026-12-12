@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && node scripts/build.mjs",
     "graph": "node scripts/graph.mjs",
     "seed": "node --experimental-strip-types --env-file=.env scripts/seed.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "article": "node --experimental-strip-types --env-file=.env scripts/article.mjs",
+    "test": "npm run build && node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "lucide-react": "0.577.0",
