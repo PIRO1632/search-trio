@@ -59,6 +59,8 @@ const steps: Record<string, string> = {
   review: '校閲',
 }
 
+class KeyRequired extends Error {}
+
 async function request<T>(token: string, path = '', body?: unknown): Promise<T> {
   const response = await fetch('/api/workflows' + path, {
     method: body === undefined ? 'GET' : 'POST',
@@ -68,6 +70,7 @@ async function request<T>(token: string, path = '', body?: unknown): Promise<T> 
   })
   if (response.status === 404) throw new Error('このサーバーでは公開ワークフローが未設定です。')
   const result = await response.json()
+  if (response.status === 401) throw new KeyRequired(result.error)
   if (!response.ok) throw new Error(result.error ?? '公開ワークフローに接続できません。')
   return result
 }
@@ -76,6 +79,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export function Workflow() {
   const [entered, setEntered] = useState('')
   const [token, setToken] = useState('')
+  const [locked, setLocked] = useState(false)
   const [view, setView] = useState<View>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -87,7 +91,7 @@ export function Workflow() {
   const selectedMode = modeChoice ?? site?.mode
 
   useEffect(() => {
-    if (!token) return
+    if (locked) return
     let active = true
     let pending = false
     const refresh = async () => {
@@ -97,7 +101,10 @@ export function Workflow() {
         const data = await request<View>(token)
         if (active) setView(data)
       } catch (error) {
-        if (active) setError(errorText(error))
+        if (!active) return
+        if (error instanceof KeyRequired) setLocked(true)
+        // 最初の確認で鍵が要るとわかっただけのときは、失敗として見せない
+        if (token || !(error instanceof KeyRequired)) setError(errorText(error))
       } finally {
         pending = false
       }
@@ -108,7 +115,7 @@ export function Workflow() {
       active = false
       window.clearInterval(timer)
     }
-  }, [token])
+  }, [token, locked])
 
   async function mutate(path: string, body: unknown) {
     setBusy(true)
@@ -143,6 +150,7 @@ export function Workflow() {
             onClick={() => {
               setView(undefined)
               setToken('')
+              setLocked(true)
               setModeChoice(undefined)
               setError('')
             }}
@@ -151,13 +159,14 @@ export function Workflow() {
           </button>
         )}
       </div>
-      {!token && (
+      {locked && (
         <form
           className="workflow-card workflow-controls"
           onSubmit={(event) => {
             event.preventDefault()
             setError('')
             setToken(entered.trim())
+            setLocked(false)
             setEntered('')
           }}
         >

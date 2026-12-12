@@ -12,14 +12,14 @@ const escape = (value: string) =>
   )
 export function workflowRoutes(
   workflow: ReturnType<typeof createWorkflow>,
-  token: string,
+  token: string | undefined,
   sameOriginJson: RequestHandler,
 ): Router {
   const router = express.Router()
-  const key = digest('Bearer ' + token)
+  const key = token && digest('Bearer ' + token)
   const operator: RequestHandler = (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
-    if (!timingSafeEqual(digest(req.headers.authorization ?? ''), key))
+    if (key && !timingSafeEqual(digest(req.headers.authorization ?? ''), key))
       return void res.status(401).json({ error: '公開ワークフローのアクセスキーを入力してください。' })
     next()
   }

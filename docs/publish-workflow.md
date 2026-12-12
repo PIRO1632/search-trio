@@ -4,6 +4,8 @@
 
 ## テスト用CMSで実行する
 
+`npm run serve` で起動して「公開」を開くと、[架空の店の設定](../examples/workflow-config.json)ですぐに試せます。アクセスキーは不要です。下の手順は、設定を変えるときに使います。外部のCMSや調査APIをつなぐ設定では、アクセスキーが必須です。
+
 1. READMEに沿ってNeo4j・Nebiusを設定し、架空データを投入します。
 2. `data/workflow-inbox` を作り、`data/workflow-config.json` に次の内容を入れます。
 

@@ -1,0 +1,13 @@
+{
+  "stateDir": "../data/workflow-state",
+  "sites": [
+    {
+      "id": "demo",
+      "name": "サンプル自転車店",
+      "queryIds": ["puncture", "tires", "brakes", "chain"],
+      "mode": "approval",
+      "maxPerWeek": 20,
+      "minScore": 95
+    }
+  ]
+}
