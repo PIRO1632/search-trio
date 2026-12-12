@@ -201,9 +201,20 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   t.after(() => page.close())
   page.setDefaultTimeout(4500)
   const html = await readFile(new URL(url), 'utf8')
-  const article = { title: 'AIの題名', body: '## AIの見出し\n\nAIの本文' }
+  const article = {
+    title: 'AIの題名',
+    body: '## AIの見出し\n\nAIの本文',
+    sections: [
+      { heading: 'AIの見出し', text: 'AIの本文', sources: ['F3', 'V1'] },
+      { heading: '根拠のない見出し', text: '本文', sources: [] },
+    ],
+  }
+  const evidence = [
+    { facts: [{ id: 'F3', text: '出張料の店舗情報' }], voice: { id: 'V1', text: '出張料を聞く声' } },
+    { facts: [{ id: 'F9', text: '使われなかった情報' }], voice: { id: 'V1', text: '出張料を聞く声' } },
+  ]
   const running = { status: 'running', steps: [{ name: 'write', status: 'running' }] }
-  const done = { status: 'done', steps: [], article }
+  const done = { status: 'done', steps: [], article, evidence }
   let posted = { status: 202, json: { id: 'a1' } }
   let job = running
   const calls = []
@@ -231,6 +242,21 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.waitForURL(/#edit\//)
   assert.equal(await page.locator('.editor input').inputValue(), article.title)
   assert.equal(await page.locator('.editor textarea').inputValue(), article.body)
+  const grounds = page.locator('.grounds > div')
+  const checkGrounds = async () => {
+    assert.match(
+      await grounds.nth(0).innerText(),
+      /AIの見出し[^]*店舗情報[^]*出張料の店舗情報[^]*お客様の声/,
+    )
+    assert.match(await grounds.nth(1).innerText(), /根拠のない見出し[^]*根拠の記録がない段落/)
+    assert.doesNotMatch(await page.locator('.grounds').innerText(), /使われなかった情報/)
+  }
+  await checkGrounds()
+  await page.locator('.editor textarea').fill('直した本文')
+  await page.reload()
+  assert.equal(await page.locator('.editor textarea').inputValue(), '直した本文')
+  await checkGrounds()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
   assert.deepEqual(calls[0], ['POST', '/api/articles', { queryId: 'puncture' }])
   assert.deepEqual(calls[1], ['GET', '/api/articles/a1', null])
 
@@ -261,4 +287,5 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await fails('AIのサーバーにつながりませんでした。')
   await page.getByRole('button', { name: '本文を作成' }).click()
   await page.locator('.editor textarea').waitFor()
+  assert.equal(await page.locator('.grounds').count(), 0)
 })
