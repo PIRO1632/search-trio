@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { agents } from '../agents/index.ts'
+import { runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
 import { runAgent } from './nebius.ts'
 
@@ -43,21 +43,20 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
   const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
 
   const steps: Step[] = []
-  const outputs: Record<string, unknown> = {}
-  for (const agent of agents) {
+  const approved = await runArticleAgents(async (agent, outputs) => {
     const step: Step = { name: agent.name, model: agent.model, status: 'running' }
     steps.push(step)
     onProgress(steps)
     const started = Date.now()
-    step.output = outputs[agent.name] = await runAgent(agent, { ...query, evidence, outputs })
+    step.output = await runAgent(agent, { ...query, evidence, outputs })
     step.ms = Date.now() - started
     step.status = 'done'
     onProgress(steps)
-  }
+    return step.output
+  })
 
-  const { title, sections } = steps.at(-1)?.output as { title: string; sections: Section[] }
-  if (!title || !sections?.length)
-    throw new Error('最後のエージェントは title と sections を返してください')
+  const { title, sections } = approved as { title: string; sections: Section[] }
+  if (!title || !sections?.length) throw new Error('執筆AIの題名または本文が空です')
   const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
   const grounded = sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) }))
   const article: Article = {

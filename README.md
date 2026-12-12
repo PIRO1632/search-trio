@@ -19,6 +19,8 @@ npm run build
 
 「このテーマで記事を作成」→ 見出しを編集 →「本文を作成」→「プレビュー」。4つの検索語を試せます。下書きは同じブラウザとファイルの場所で再開できます。チームに渡すときはMarkdownで保存してください。ブラウザによってはローカル保存が使えないことがあります。
 
+最新版の「AIエージェント」では、6つのAIの役割と判定条件を一覧できます。「定義を見る」で指示文、出力スキーマ、架空の入出力例を確認できます。単体HTMLの「進行例を再生」は差し戻しを含む模擬表示です。外部通信や記事の生成はしません。
+
 [デモの進め方と3人の分担](DEMO.md) に、Neo4jでの再計算、Macでの原稿の試作、担当ファイルをまとめています。
 
 動作テストは `npx playwright install chromium` のあと `npm test`。既存のGoogle Chromeを使う場合は `TRIO_BROWSER=chrome npm test` を実行できます。
@@ -79,11 +81,13 @@ npm run build
 2. [agents/index.ts](agents/index.ts) のエージェントを上から順に Nebius で動かします。各エージェントには、`query`（検索語）、`intent`（読者の目的）、`page`（既存記事）、`ad` と `organic`（広告と自然検索の数字）、`evidence`（根拠。足りない話題は `missing` が `true`）、`outputs`（前のエージェントの出力）を渡します。
 3. 記事を Neo4j に保存し、段落ごとに使った根拠とつなぎます。
 
-エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
+エージェントを増やすときは `seo/agents/definitions.ts` に `name`・`model`・`system`・`schema` を定義し、`agents/index.ts` に登録します。最後のエージェントは `title` と `sections`（`heading`・`text`・`sources`）を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
 ### 記事づくりのサーバーを動かす
 
 `npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。受け付けた順に1本ずつ作り、10件まで待てます。それを超えると `429` を返します。
+
+テーマを選び「AIで記事を作成」を押すと、検索語のIDだけをサーバーに送り、Nebiusのクレジットを使って別の下書きを作ります。記事画面と「AIエージェント」を行き来しても同じ処理を追跡します。完成後は「下書きを開く」から編集できます。生成時の原稿はNeo4jにも保存します。編集内容と「本文を作成」で組み立てた原稿はブラウザ内だけに保存します。
 
 ```sh
 curl -H 'content-type: application/json' -d '{"queryId":"puncture"}' http://localhost:8787/api/articles
@@ -103,6 +107,12 @@ URLを知っている人は誰でも使え、記事を作るたびに Nebius の
 ### 分析から記事作成へ渡すデータ
 
 [検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
+
+### 記事作成と週次分析の6つのAI
+
+[実行順](agents/index.ts) は企画 → 取材 → 構成 → 執筆 → 校閲です。95点未満または重大な指摘がある場合は、執筆と校閲を1回だけやり直します。再び基準に届かなければ、記事を保存する前に止まります。公開は人が判断します。
+
+画面は[各AIの定義](seo/agents/definitions.ts) と [入出力例](seo/agents/example.json) を直接参照します。週次分析の `analyze` は `{ previous, current }` を別途渡して使います。[接続手順と校閲ルール](docs/plans/hiro.md) を参照してください。`node --test tests/agents.test.mjs` で外部接続なしで確認できます。
 
 ## 開発の進め方
 

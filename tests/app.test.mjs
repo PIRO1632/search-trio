@@ -171,7 +171,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
   const button = page.getByRole('button', { name: 'AIで記事を1本作る' })
-  const working = page.getByText('エージェント「write」が作業中')
+  const working = page.getByText('執筆AIを実行中')
 
   await page.goto('http://localhost/#plan/puncture')
   await button.waitFor()
@@ -182,7 +182,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   job = running
   await working.waitFor()
   assert.ok(await button.isDisabled())
-  await page.getByText(/（[1-9]秒）/).waitFor()
+  await page.getByText(/経過 [1-9]/).waitFor()
   job = done
   await page.waitForURL(/#edit\//)
   assert.equal(await page.locator('.editor input').inputValue(), article.title)
@@ -214,7 +214,8 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   posted = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
   await fails('AIのサーバーにつながりませんでした。')
   await page.goto(url + '#plan/brakes')
-  await fails('AIのサーバーにつながりませんでした。')
+  await page.getByRole('button', { name: '進行例を再生' }).waitFor()
+  assert.equal(await button.count(), 0)
   await page.getByRole('button', { name: '本文を作成' }).click()
   await page.locator('.editor textarea').waitFor()
 })
