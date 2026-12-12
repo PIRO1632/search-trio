@@ -99,15 +99,16 @@ export function createApp(create: typeof createArticle = createArticle) {
     send(res, 202, { id })
   }
 
-  async function page(res: ServerResponse) {
-    const html = await readFile(new URL('../dist/index.html', import.meta.url)).catch(() => null)
+  async function page(res: ServerResponse, file: string) {
+    const html = await readFile(new URL(file, import.meta.url)).catch(() => null)
     res.writeHead(html ? 200 : 503, { 'content-type': `text/${html ? 'html' : 'plain'}; charset=utf-8` })
     res.end(html ?? '画面がまだありません。npm run build を実行してください。')
   }
 
   async function route(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? '').split('?')[0]
-    if (req.method === 'GET' && path === '/') return page(res)
+    if (req.method === 'GET' && path === '/') return page(res, '../dist/index.html')
+    if (req.method === 'GET' && path === '/check') return page(res, './check.html')
     if (req.method === 'POST' && path === '/api/articles') return start(req, res)
     if (req.method === 'GET' && path.startsWith('/api/articles/')) {
       const job = jobs.get(path.slice('/api/articles/'.length))

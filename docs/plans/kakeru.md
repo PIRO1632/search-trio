@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart LR
-  B["ブラウザ"] -->|メール認証| T["Cloudflare Tunnel"]
+  B["ブラウザ"] --> T["Cloudflare Tunnel"]
   T --> S["サーバー（Kakeru のPC）"]
   S -->|画面を配信| B
   S -->|根拠を読む・結果を保存| N[("Neo4j Aura")]
@@ -70,14 +70,13 @@ API キーを使うのはサーバーだけで、ブラウザには渡しませ�
 
 ## Cloudflare Tunnel
 
-Cloudflare のアカウントもドメインも要らない Quick Tunnel を使います。`cloudflared` 2026.9.2 以上が必要です。
+Cloudflare のアカウントもドメインも要らない Quick Tunnel を使います。
 
 ```bash
-cloudflared tunnel --url http://localhost:8787 --allowed-mail '<許可するメールアドレス>'
+npm run tunnel
 ```
 
-- URL を知っている人が誰でも Nebius のクレジットを使える状態を避けるため、許可したメールアドレスに届く番号でログインしてもらう
-- メールアドレスは起動時にだけ入力し、repo には書かない
+- ログインは付けない。URL を知っている人は誰でも Nebius のクレジットを使えるので、URL はチームの中だけで共有し、ハッカソンが終わったら止める
 - サーバーは自分のPCの中からの接続だけを受け付け、外からは Tunnel だけを通す。記事づくりの同時実行は1本までにする
 - URL は起動のたびに変わり、稼働の保証はない。Tunnel が止まったら、デモは Kakeru のPCで `http://localhost:8787` を開いて続ける
 
@@ -106,7 +105,6 @@ cloudflared tunnel --url http://localhost:8787 --allowed-mail '<許可するメ�
 
 - **Hiro**: エージェントの数と順番、各エージェントの `system` と `schema`。14:30 までに1つあれば、仮のエージェントと差し替えて試せる
 - **viola**: 上の API の形で画面から使えるか
-- **全員**: Tunnel のログインを許可するメールアドレス（Kakeru に直接伝える）
 
 ## 範囲に入れないもの
 
