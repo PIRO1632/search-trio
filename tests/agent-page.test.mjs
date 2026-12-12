@@ -91,7 +91,7 @@ test('単体HTMLの9定義は実際の指示文・モデル・スキーマ・入
       const { analyze: output, ...input } = example.weekly
       assert.deepEqual(sample, { input, output })
     } else {
-      if (agent === review) outputs.candidate = assemble(outputs)
+      if (agent === review) outputs.write = assemble(outputs)
       assert.deepEqual(sample.input, { ...example.input, outputs })
       assert.deepEqual(sample.output, example.outputs[agent.name])
       outputs[agent.name] = sample.output

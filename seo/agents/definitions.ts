@@ -46,7 +46,7 @@ outputs.outline があれば順と目的を守り、なければ intent と不�
 店の料金・条件・実績は、該当する修理の facts の範囲だけ。距離・税込・追加条件や曜日を落とさない。他の修理の料金を混ぜない。
 不明点は「出張料を含めた総額を聞きましょう」のように確認方法を案内する。広告の数字、資料ID、画像、HTML、リンクを本文に書かない。
 各節の sources は実際に使った facts と voice の id だけを文字列で列挙。根拠のない一般的な質問だけなら空配列。
-outputs.candidate と outputs.review があれば、校閲対象の候補を基に指摘を直し、調整済みの見出しと質問への回答を残して記事全体を返す。採点や作業経過は本文に含めない。`,
+draft と issues があれば、校閲対象の候補を基に指摘を直し、調整済みの見出しと質問への回答を残して記事全体を返す。採点や作業経過は本文に含めない。`,
   article,
 )
 
@@ -97,15 +97,15 @@ sources には回答に使った facts の id だけを入れる。voice・広�
 
 export const review = agent(
   'review',
-  `あなたは校閲エージェント。審査対象は outputs.candidate のみ。outputs.manager.checks、元の evidence、取材・構成と照合し、各項目の得点を合計した整数を score に返す。
+  `あなたは校閲エージェント。審査対象は outputs.write のみ。outputs.manager.checks、元の evidence、取材・構成と照合し、各項目の得点を合計した整数を score に返す。
 根拠の正確さ40点、読者の疑問への回答25点、不足話題の網羅20点、読みやすさと次の行動15点。
-一問一答の計算違い、タイトルと本文の不一致、出張料金の距離区分や「水曜定休」を「平日」にするなど条件の誤り、根拠の欠落や誤引用、voice の事実扱い、個人情報、未許可画像やリンク、本文欠落は点数に関係なく blockers に列挙。
-95点未満または blockers があれば、fixes に対象箇所と直し方を最低1つ書く。
+一問一答の計算違い、タイトルと本文の不一致、出張料金の距離区分や「水曜定休」を「平日」にするなど条件の誤り、根拠の欠落や誤引用、voice の事実扱い、個人情報、未許可画像やリンク、本文欠落は点数に関係なく critical を true にし、内容と直し方を issues に列挙。それ以外は critical を false にする。
+95点未満または critical が true なら、issues に対象箇所と直し方を最低1つ書く。
 原稿は書き直さない。問題のない場合は指摘を空配列にする。公開判断はしない。`,
   {
     score: { type: 'integer', minimum: 0, maximum: 100 },
-    blockers: list(text),
-    fixes: list(text),
+    critical: { type: 'boolean' },
+    issues: list(text),
   },
   reviewer,
 )

@@ -1,4 +1,4 @@
-import { passScore } from '../agents/index.ts'
+import { ArticleRejected } from './review.ts'
 import { randomUUID } from 'node:crypto'
 import type { createArticle } from './article.ts'
 import type { Signals } from '../ads/signals.ts'
@@ -39,6 +39,7 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
         (steps) => {
           job.steps = steps.map(publicStep)
         },
+        undefined,
         sources,
       )
       const { title, body, sections } = article
@@ -51,14 +52,13 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
       })
     } catch (error) {
       console.error('記事を作れませんでした:', error)
-      const last = job.steps.at(-1)
-      const message =
-        last?.verdict === 'hold'
-          ? '再校閲で' +
-            ((last.score ?? 0) < passScore ? '95点に届かなかった' : '重大な指摘が残った') +
-            'ため、保存を保留しました。資料を確認してください。'
-          : '記事を作れませんでした。もう一度お試しください。'
-      Object.assign(job, { status: 'error', error: message })
+      Object.assign(job, {
+        status: 'error',
+        error:
+          error instanceof ArticleRejected
+            ? error.message
+            : '記事を作れませんでした。もう一度お試しください。',
+      })
     }
     await store
       .finish(id, job, articleId)

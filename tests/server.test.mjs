@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
+import { rejection } from '../server/review.ts'
 import { createApp } from '../server/index.ts'
 import { neo4jJobs } from '../server/jobs.ts'
 
@@ -387,7 +388,7 @@ test('集計の検証と復元。未処理の依頼と新規の依頼で入力�
   }
   const { post, finished } = await serve(
     t,
-    async (queryId, progress, sources) => {
+    async (queryId, progress, _agents, sources) => {
       jobs.push({ queryId, sources })
       return result
     },
@@ -412,12 +413,12 @@ test('再不合格は点数と保留を伝え、内部の出力や記事を返�
   t.mock.method(console, 'error', () => {})
   const { accept, finished } = await serve(t, async (_, progress) => {
     progress([{ ...step, name: 'review', score: 100, verdict: 'hold' }])
-    throw new Error('内部の情報')
+    throw rejection({ score: 100, critical: true, issues: ['条件の不足'], valid: true })
   })
   const job = await finished(await accept('puncture'))
   assert.equal(job.status, 'error')
   assert.equal(job.article, undefined)
-  assert.match(job.error, /重大な指摘/)
+  assert.match(job.error, /重大な問題.*条件の不足/)
   assert.equal(job.steps[0].score, 100)
   assert.doesNotMatch(JSON.stringify(job), /途中の出力|内部の情報/)
 })

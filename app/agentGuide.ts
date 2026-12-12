@@ -132,6 +132,6 @@ export function sampleFor(name: string) {
   const prior = Object.fromEntries(
     previous.map((a) => [a.name, outputs[a.name as keyof typeof outputs]]),
   )
-  const context = name === review.name ? { ...prior, candidate: assemble(prior) } : prior
+  const context = name === review.name ? { ...prior, write: assemble(prior) } : prior
   return { input: { ...input, outputs: context }, output: outputs[name as keyof typeof outputs] }
 }

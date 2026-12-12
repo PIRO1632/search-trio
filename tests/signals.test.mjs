@@ -87,16 +87,21 @@ test('統括が受け取る数値から、SEOとGEOを反映した校閲対象�
     assert.deepEqual(input.organic, sources.gsc.current)
     assert.deepEqual(input.feedback, feedback)
     if (name !== 'manager') assert.deepEqual(input.outputs.manager, example.outputs.manager)
-    if (name === 'review') assert.deepEqual(input.outputs.candidate, candidate)
+    if (name === 'review') assert.deepEqual(input.outputs.write, candidate)
     return Response.json({
       choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(example.outputs[name]) } }],
     })
   })
   const progress = []
-  const output = await createArticle(example.queryId, (steps) => progress.push(steps.at(-1).status), {
-    ...sources,
-    feedback,
-  })
+  const output = await createArticle(
+    example.queryId,
+    (steps) => progress.push(steps.at(-1).status),
+    undefined,
+    {
+      ...sources,
+      feedback,
+    },
+  )
   assert.deepEqual(calls, ['graph', 'graph', ...agents.map((a) => a.name), 'graph'])
   assert.deepEqual(
     progress,

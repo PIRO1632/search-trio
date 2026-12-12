@@ -231,7 +231,8 @@ export function WeekPanel({ run, topic }: Props) {
       {feedback && (
         <div role="status" className="feedback">
           <b>
-            {{ replan: '再企画', monitor: '経過観察', insufficient: '情報不足' }[feedback.action]}　
+            {{ replan: '再企画', monitor: '経過観察', insufficient: '情報不足' }[feedback.action]}
+            {' ｜ '}
             {offline ? '端末内で比較' : '次の企画で全体統括マネージャーに共有'}
           </b>
           <p>{feedback.reason}</p>

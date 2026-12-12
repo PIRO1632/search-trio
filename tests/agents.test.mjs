@@ -83,17 +83,23 @@ test('執筆単独でも校閲後でも題名と根拠付きの節が残る。�
 })
 
 test('95点が境界。重大な指摘があれば高得点でも1回だけ書き直し、再不合格は保留', () => {
-  const low = { score: 94, blockers: [], fixes: ['見積もりの確認方法を加える'], title: '', sections: [] }
-  const unsafe = { ...low, score: 100, blockers: ['広告費を修理料金と誤記'], fixes: ['金額を削除する'] }
+  const low = {
+    score: 94,
+    critical: false,
+    issues: ['見積もりの確認方法を加える'],
+    title: '',
+    sections: [],
+  }
+  const unsafe = { ...low, score: 100, critical: true, issues: ['金額を削除する'] }
   for (const result of [low, unsafe]) {
     assert.equal(afterReview(result, 0), 'rewrite')
     assert.equal(afterReview(result, 1), 'hold')
   }
   assert.equal(afterReview({ ...outputs.review, score: 95 }, 1), 'human_review')
   for (const score of [-1, 101, 99.5, '95', null]) {
-    assert.throws(() => afterReview({ ...outputs.review, score }, 0), TypeError)
+    assert.equal(afterReview({ ...outputs.review, score }, 0), 'rewrite')
   }
-  assert.throws(() => afterReview({ score: 100 }, 0), TypeError)
+  assert.equal(afterReview({ score: 100 }, 1), 'hold')
 })
 
 test('週次の比較例は同じ検索語・同じページ。クリック減と順位悪化で再企画', () => {
@@ -107,21 +113,20 @@ test('週次の比較例は同じ検索語・同じページ。クリック減�
 
 test('差し戻し時だけ執筆と校閲をもう一度実行し、古い採点を再校閲に渡さない', async () => {
   const calls = []
-  const fail = { score: 94, blockers: [], fixes: ['定休日を確認する'], title: '', sections: [] }
+  const fail = { score: 94, critical: false, issues: ['定休日を確認する'], title: '', sections: [] }
   const correction = { ...assemble(outputs), title: '修正済み' }
-  const result = await runArticleAgents(async ({ name }, previous) => {
+  const result = await runArticleAgents(async ({ name }, previous, extra) => {
     calls.push(name)
     if (name === 'review') {
       assert.ok(!Object.hasOwn(previous, 'review'))
       const initial = calls.length === agents.length
-      assert.equal(previous.write, initial ? outputs.write : correction)
-      assert.deepEqual(previous.candidate, initial ? assemble(outputs) : correction)
+      assert.deepEqual(previous.write, initial ? assemble(outputs) : correction)
       return initial ? fail : outputs.review
     }
     if (calls.length === agents.length + 1) {
-      assert.equal(previous.review, fail)
-      assert.equal(previous.write, outputs.write)
-      assert.deepEqual(previous.candidate, assemble(outputs))
+      assert.deepEqual(extra.issues, fail.issues)
+      assert.deepEqual(extra.draft, assemble(outputs))
+      assert.equal(previous.write, undefined)
       return correction
     }
     return outputs[name]
@@ -144,10 +149,10 @@ test('初回合格で終了。再校閲でも重大な誤りがある場合は�
   await assert.rejects(
     runArticleAgents(async ({ name }) => {
       calls++
-      if (name === 'review') return { ...outputs.review, blockers: ['定休日が資料と違う'] }
+      if (name === 'review') return { ...outputs.review, critical: true, issues: ['定休日が資料と違う'] }
       return outputs[name]
     }),
-    /保存を保留/,
+    /保存しませんでした/,
   )
   assert.equal(calls, agents.length + 2)
 })

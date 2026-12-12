@@ -184,8 +184,8 @@
     },
     "review": {
       "score": 97,
-      "blockers": [],
-      "fixes": []
+      "critical": false,
+      "issues": []
     }
   },
   "weekly": {

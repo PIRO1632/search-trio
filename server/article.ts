@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { articleContext, type Signals } from '../ads/signals.ts'
-import { afterReview, review, runArticleAgents } from '../agents/index.ts'
+import {
+  afterReview,
+  review,
+  runArticleAgents,
+  agents as defaultAgents,
+  validateSequence,
+} from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
-import { runAgent } from './nebius.ts'
+import { readReview } from './review.ts'
+import { runAgent, type Agent } from './nebius.ts'
 
 const read = (file: string) => readFileSync(new URL('../graph/' + file, import.meta.url), 'utf8')
 const evidenceQuery = read('evidence.cypher')
@@ -19,6 +26,7 @@ export type Evidence = {
 }
 export type Section = { heading: string; text: string; sources: string[] }
 export type Step = {
+  agent: string
   name: string
   model: string
   status: 'running' | 'done'
@@ -39,8 +47,10 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
 export async function createArticle(
   queryId: string,
   onProgress: (steps: Step[]) => void = () => {},
+  agents: Agent[] = defaultAgents,
   sources?: Signals,
 ) {
+  validateSequence(agents)
   const [query] = await cypher<Record<string, unknown>>(
     `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
      RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
@@ -55,15 +65,17 @@ export async function createArticle(
   let reviews = 0
   const steps: Step[] = []
   const approved = await runArticleAgents(
-    async (agent, outputs) => {
-      const step: Step = { name: agent.name, model: agent.model, status: 'running' }
+    async (agent, outputs, extra, suffix) => {
+      const name = agent.label ? agent.label + suffix : agent.name
+      const step: Step = { agent: agent.name, name, model: agent.model, status: 'running' }
       steps.push(step)
       onProgress(steps)
       const started = Date.now()
-      step.output = await runAgent(agent, { ...context, evidence, outputs })
+      step.output = await runAgent(agent, { ...context, evidence, outputs, ...extra })
       if (agent === review) {
         step.verdict = afterReview(step.output, reviews++)
-        step.score = (step.output as { score: number }).score
+        const result = readReview(step.output)
+        if (result.valid) step.score = result.score
       }
       step.ms = Date.now() - started
       step.status = 'done'
@@ -75,6 +87,7 @@ export async function createArticle(
       title,
       sections: sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) })),
     }),
+    agents,
   )
 
   const { title, sections: grounded } = approved

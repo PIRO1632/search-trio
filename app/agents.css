@@ -302,6 +302,9 @@
   text-align: left;
   border-radius: 13px;
 }
+.sourceTile:disabled {
+  opacity: 0.84;
+}
 .sourceTile > svg {
   margin-top: 2px;
   color: var(--accent);

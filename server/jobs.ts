@@ -4,7 +4,7 @@ import { cypher } from './neo4j.ts'
 
 export type Job = {
   status: 'queued' | 'running' | 'done' | 'error'
-  steps: Omit<Step, 'output'>[]
+  steps: Omit<Step, 'agent' | 'output'>[]
   article?: Omit<Article, 'id'>
   evidence?: Evidence[]
   error?: string
