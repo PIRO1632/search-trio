@@ -45,6 +45,7 @@ const states = {
   done: ['完了', Check],
   error: ['エラー', CircleAlert],
   returned: ['差し戻し', RotateCcw],
+  hold: ['保存保留', CircleAlert],
   unknown: ['未確認', CircleAlert],
   skipped: ['未実行', Clock3],
 } as const
@@ -58,7 +59,12 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
         const step = job?.steps.filter((s) => s.name === name)[second ? 1 : 0]
         let state: keyof typeof states = job?.ended ? 'skipped' : 'waiting'
         if (step?.status === 'done') {
-          state = retry && !second && name === review.name ? 'returned' : 'done'
+          state =
+            step.verdict === 'hold'
+              ? 'hold'
+              : step.verdict === 'rewrite' || (retry && !second && name === review.name)
+                ? 'returned'
+                : 'done'
         } else if (step) {
           // A failed server job may leave its last step marked running.
           state =
@@ -86,6 +92,7 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
               </b>
               <small>
                 {job?.demo && state === 'running' ? '再生中' : label}
+                {step?.score != null && <b className="reviewScore">{step.score}点</b>}
                 {step?.ms != null && (
                   <time dateTime={'PT' + step.ms / 1000 + 'S'}>
                     {step.ms < 1000 ? step.ms + 'ms' : (step.ms / 1000).toFixed(1) + '秒'}
@@ -122,6 +129,7 @@ function headline(job: Job, retry: boolean) {
     case 'unknown':
       return '通信が途切れました。実行状況は未確認です'
     case 'error':
+      if (job.steps.at(-1)?.verdict === 'hold') return '再校閲の結果、保存を保留しました'
       if (!step && job.steps.at(-1)?.name === review.name)
         return (retry ? '再校閲' : '校閲') + '後にエラーが発生しました'
       return (label || '記事作成') + 'でエラーが発生しました'

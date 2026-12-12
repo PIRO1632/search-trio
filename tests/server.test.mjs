@@ -48,8 +48,9 @@ async function serve(
   create = async () => assert.fail('記事を作る処理を呼んではいけない'),
   store = memoryStore(),
   facts = noFacts,
+  compare = () => assert.fail('分析の呼び出し'),
 ) {
-  const server = createApp(create, store, facts)
+  const server = createApp(create, store, facts, compare)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
@@ -326,4 +327,97 @@ test('facts are listed and traced to sections, and malformed ids never reach Neo
   const failed = await get('')
   assert.equal(failed.status, 500)
   assert.doesNotMatch(await failed.text(), /secret-host/)
+})
+
+const gsc = {
+  current: { impressions: 400, clicks: 8, position: 12 },
+  previous: { impressions: 800, clicks: 24, position: 8 },
+}
+const feedback = {
+  action: 'replan',
+  reason: '順位が下がりました。',
+  nextStep: '見出しと本文を照合しましょう。',
+}
+test('2週の検索実績だけを分析。別サイト、欠測、同時実行を拒否する', async (t) => {
+  const runs = []
+  let finish
+  const { base } = await serve(t, undefined, undefined, undefined, async (metrics) => {
+    runs.push(metrics)
+    return new Promise((resolve) => {
+      finish = resolve
+    })
+  })
+  const post = (body, headers = {}) =>
+    fetch(base + '/api/analysis', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    })
+  const body = { queryId: 'puncture', gsc, other: '不要な入力' }
+  assert.equal((await post(body, { origin: 'https://example.invalid' })).status, 403)
+  assert.equal((await post({ ...body, queryId: 'other' })).status, 400)
+  assert.equal((await post({ ...body, gsc: { current: gsc.current } })).status, 400)
+  assert.equal(runs.length, 0)
+  const response = post(body)
+  await until(() => !!finish)
+  assert.equal((await post(body)).status, 429)
+  finish({ ...feedback, debug: '非公開' })
+  assert.deepEqual(await (await response).json(), feedback)
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].previous.ctr, 3)
+  assert.equal(runs[0].current.ctr, 2)
+  assert.equal(runs[0].current.page, runs[0].previous.page)
+  assert.doesNotMatch(JSON.stringify(runs), /不要な入力/)
+})
+test('集計の検証と復元。未処理の依頼と新規の依頼で入力が混ざらず、応答に元データを含めない', async (t) => {
+  const store = memoryStore()
+  const resumed = {
+    id: '00000000-0000-4000-8000-000000000009',
+    queryId: 'tires',
+    sources: { meta: [{ creative: 'test', leads: 1, clicks: 3 }] },
+  }
+  store.rows.set(resumed.id, { queryId: resumed.queryId, status: 'queued', steps: [] })
+  store.resume = async () => [resumed]
+  const jobs = []
+  let saved
+  const save = store.add
+  store.add = async (job) => {
+    saved = job
+    await save(job)
+  }
+  const { post, finished } = await serve(
+    t,
+    async (queryId, progress, sources) => {
+      jobs.push({ queryId, sources })
+      return result
+    },
+    store,
+  )
+  assert.equal(
+    (await post({ queryId: 'puncture', sources: { gsc: { current: { ...gsc.current, clicks: -1 } } } }))
+      .status,
+    400,
+  )
+  const reply = await post({ queryId: 'puncture', sources: { gsc, feedback, raw: '不要な入力' } })
+  assert.equal(reply.status, 202)
+  const job = await finished((await reply.json()).id)
+  assert.deepEqual(saved.sources, { gsc, feedback })
+  assert.deepEqual(jobs, [
+    { queryId: 'tires', sources: resumed.sources },
+    { queryId: 'puncture', sources: { gsc, feedback } },
+  ])
+  assert.deepEqual(job, doneJob)
+})
+test('再不合格は点数と保留を伝え、内部の出力や記事を返さない', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { accept, finished } = await serve(t, async (_, progress) => {
+    progress([{ ...step, name: 'review', score: 100, verdict: 'hold' }])
+    throw new Error('内部の情報')
+  })
+  const job = await finished(await accept('puncture'))
+  assert.equal(job.status, 'error')
+  assert.equal(job.article, undefined)
+  assert.match(job.error, /重大な指摘/)
+  assert.equal(job.steps[0].score, 100)
+  assert.doesNotMatch(JSON.stringify(job), /途中の出力|内部の情報/)
 })

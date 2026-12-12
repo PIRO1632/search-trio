@@ -39,6 +39,9 @@ async function open(t, width, api) {
     const url = new URL(req.url())
     if (api && url.origin === 'https://trio.test') {
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
+      if (url.pathname === '/api/analysis' && req.method() === 'POST' && api.analyze) {
+        return api.analyze(route, req.postDataJSON())
+      }
       if (url.pathname === '/api/articles' && req.method() === 'POST') {
         api.posts.push(req.postDataJSON())
         return route.fulfill({ status: api.postStatus ?? 202, json: { id: 'job-1' } })
@@ -247,4 +250,111 @@ test('再校閲の実行完了後も、記事全体がエラーなら下書き�
   assert.equal(await link(p, '下書きを開く').count(), 0)
   await link(p, '記事一覧').click()
   await p.getByText('下書きはまだありません').waitFor()
+})
+
+async function useExample(p, source) {
+  await button(p, source + 'のデータを取り込む').click()
+  const dialog = p.getByRole('dialog')
+  await button(dialog, '記入例を入れる').click()
+  await button(dialog, '取り込む').click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+test('単体HTMLの検索語ごとの取り込みと週次比較。前週のないデータで更新すると古い判定を消す', async (t) => {
+  const p = await open(t, 320)
+  await link(p, 'AIエージェント').click()
+  const compare = button(p, '前週と比較する')
+  assert.ok(await compare.isDisabled())
+  const gsc = 'Google Search Console'
+  await useExample(p, gsc)
+  await compare.click()
+  await p
+    .locator('.feedback')
+    .getByText(/8位から12位/)
+    .waitFor()
+  await checkWidth(p)
+  const picker = p.locator('.topicPicker select')
+  await picker.selectOption('tires')
+  await p.waitForURL(/#agents\/tires/)
+  assert.equal(await p.locator('.sourceState.ready').count(), 0)
+  assert.ok(await compare.isDisabled())
+  await picker.selectOption('puncture')
+  await p.locator('.feedback').waitFor()
+  await button(p, gsc + 'のデータを取り込む').click()
+  const d = p.getByRole('dialog')
+  await checkWidth(p)
+  assert.ok(await d.evaluate((el) => el.scrollWidth === el.clientWidth))
+  await d.locator('textarea').fill('期間,表示回数,クリック数,平均掲載順位\n今週,2,3,1')
+  await button(d, 'データを更新').click()
+  await d.getByRole('alert').waitFor()
+  await d
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'sample.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('期間,表示回数,クリック数,平均掲載順位\n今週,20,3,1'),
+    })
+  await button(d, 'データを更新').click()
+  await d.waitFor({ state: 'hidden' })
+  assert.equal(await p.locator('.feedback').count(), 0)
+  assert.ok(await compare.isDisabled())
+  await button(p, gsc + 'のデータを取り込む').click()
+  await button(d, '取り込みを解除').click()
+  assert.equal(await p.locator('.sourceState.ready').count(), 0)
+})
+test('API版の4つの入力と分析結果を統括に渡し、二重起動せず、SEO・GEO・校閲の進行を表示', async (t) => {
+  const feedback = example.weekly.analyze
+  let finish
+  const analyses = []
+  const api = {
+    posts: [],
+    job: { status: 'running', steps: running(0) },
+    analyze: async (route, body) => {
+      analyses.push(body)
+      await new Promise((resolve) => {
+        finish = resolve
+      })
+      await route.fulfill({ json: feedback })
+    },
+  }
+  const p = await open(t, 1180, api)
+  await link(p, 'AIエージェント').click()
+  for (const channel of ['ラッコキーワード', 'Google Search Console', 'Meta広告', 'Google 広告'])
+    await useExample(p, channel)
+  assert.equal(await p.locator('.sourceState.ready').count(), 4)
+  assert.equal(analyses.length, 0)
+  assert.equal(api.posts.length, 0)
+  await button(p, 'AIで効果を分析').click()
+  await p.locator('.agentCard.analyze.isActive').waitFor()
+  assert.ok(await start(p).isDisabled())
+  await p.waitForTimeout(50)
+  finish()
+  await p.locator('.feedback').waitFor()
+  assert.deepEqual(Object.keys(analyses[0]).sort(), ['gsc', 'queryId'])
+  await start(p).click()
+  await p.locator('.agentCard.manager.isActive').waitFor()
+  assert.equal(api.posts.length, 1)
+  const { sources } = api.posts[0]
+  assert.deepEqual(sources.feedback, feedback)
+  assert.deepEqual(sources.gsc, analyses[0].gsc)
+  assert.equal(sources.googleAds.leads, 6)
+  assert.equal(sources.meta.length, 2)
+  assert.equal(sources.rakko.length, 2)
+  for (const name of ['seo', 'geo', 'review']) {
+    api.job.steps = running(agents.findIndex((a) => a.name === name))
+    await p.locator('.agentCard.' + name + '.isActive').waitFor()
+  }
+  api.job = {
+    status: 'error',
+    steps: steps.map((s, i) =>
+      s.name === 'review'
+        ? { ...s, score: 90, verdict: i === agents.length - 1 ? 'rewrite' : 'hold' }
+        : s,
+    ),
+    error: '95点に届きませんでした。',
+  }
+  await p.locator('.stage.hold').getByText('90点').waitFor()
+  await p.locator('.agentCard.review').getByText('保存保留').waitFor()
+  assert.equal(await link(p, '下書きを開く').count(), 0)
+  assert.equal(await p.locator('.isActive').count(), 0)
 })

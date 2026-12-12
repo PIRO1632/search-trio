@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { articleContext, type Signals } from '../ads/signals.ts'
-import { runArticleAgents } from '../agents/index.ts'
+import { afterReview, review, runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
 import { runAgent } from './nebius.ts'
 
@@ -23,6 +23,8 @@ export type Step = {
   model: string
   status: 'running' | 'done'
   ms?: number
+  score?: number
+  verdict?: ReturnType<typeof afterReview>
   output?: unknown
 }
 export type Article = { id: string; title: string; body: string; sections: Section[] }
@@ -30,7 +32,8 @@ export type Article = { id: string; title: string; body: string; sections: Secti
 // Models wrap ids in prose ("facts: F2, F9") or invent them. Keep only ids that were handed over.
 export function citedIds(cited: string[] | undefined, known: string[]) {
   const words = new Set((cited ?? []).join(' ').match(/[A-Za-z0-9]+/g))
-  return [...new Set(known)].filter((id) => words.has(id))
+  const allowed = new Set(known)
+  return [...words].filter((id) => allowed.has(id))
 }
 
 export async function createArticle(
@@ -48,6 +51,8 @@ export async function createArticle(
   const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
 
   const context = articleContext(query, sources)
+  const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
+  let reviews = 0
   const steps: Step[] = []
   const approved = await runArticleAgents(
     async (agent, outputs) => {
@@ -56,18 +61,23 @@ export async function createArticle(
       onProgress(steps)
       const started = Date.now()
       step.output = await runAgent(agent, { ...context, evidence, outputs })
+      if (agent === review) {
+        step.verdict = afterReview(step.output, reviews++)
+        step.score = (step.output as { score: number }).score
+      }
       step.ms = Date.now() - started
       step.status = 'done'
       onProgress(steps)
       return step.output
     },
     new Set(evidence.flatMap((e) => e.facts.map((f) => f.id))),
+    ({ title, sections }) => ({
+      title,
+      sections: sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) })),
+    }),
   )
 
-  const { title, sections } = approved as { title: string; sections: Section[] }
-  if (!title || !sections?.length) throw new Error('執筆AIの題名または本文が空です')
-  const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
-  const grounded = sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) }))
+  const { title, sections: grounded } = approved
   const article: Article = {
     id: randomUUID(),
     title,

@@ -708,3 +708,12 @@
     gap: 3px;
   }
 }
+.stage.hold,
+.agentState[data-state='保存保留'] {
+  color: #992f48;
+  background: #fff2f5;
+}
+.reviewScore {
+  display: block;
+  font-size: 12px;
+}

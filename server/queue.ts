@@ -1,3 +1,4 @@
+import { passScore } from '../agents/index.ts'
 import { randomUUID } from 'node:crypto'
 import type { createArticle } from './article.ts'
 import type { Signals } from '../ads/signals.ts'
@@ -50,7 +51,14 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
       })
     } catch (error) {
       console.error('記事を作れませんでした:', error)
-      Object.assign(job, { status: 'error', error: '記事を作れませんでした。もう一度お試しください。' })
+      const last = job.steps.at(-1)
+      const message =
+        last?.verdict === 'hold'
+          ? '再校閲で' +
+            ((last.score ?? 0) < passScore ? '95点に届かなかった' : '重大な指摘が残った') +
+            'ため、保存を保留しました。資料を確認してください。'
+          : '記事を作れませんでした。もう一度お試しください。'
+      Object.assign(job, { status: 'error', error: message })
     }
     await store
       .finish(id, job, articleId)
@@ -107,6 +115,13 @@ export function createQueue(create: typeof createArticle, store: JobStore) {
   return { resume, add, find: async (id: string) => jobs.get(id) ?? store.find(id) }
 }
 
-function publicStep({ name, model, status, ms }: Job['steps'][number]) {
-  return { name, model, status, ms }
+function publicStep({
+  name,
+  model,
+  status,
+  ms,
+  score,
+  verdict,
+}: Job['steps'][number]): Job['steps'][number] {
+  return { name, model, status, ms, ...(verdict ? { score, verdict } : {}) }
 }

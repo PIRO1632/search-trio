@@ -75,16 +75,17 @@ export function afterReview(result: unknown, rewrites: number) {
 export async function runArticleAgents(
   runStep: RunStep,
   factIds?: ReadonlySet<string>,
+  prepare: (article: Article) => Article = (article) => article,
 ): Promise<Article> {
   const outputs: Outputs = {}
   for (const agent of agents) {
-    if (agent === review) outputs.candidate = assemble(outputs, factIds)
+    if (agent === review) outputs.candidate = prepare(assemble(outputs, factIds))
     outputs[agent.name] = await runStep(agent, { ...outputs })
   }
   if (afterReview(outputs.review, 0) === 'rewrite') {
     const corrected = await runStep(write, { ...outputs })
     assertArticle(corrected)
-    outputs.write = outputs.candidate = corrected
+    outputs.write = outputs.candidate = prepare(corrected)
     delete outputs.review
     const verdict = await runStep(review, { ...outputs })
     if (afterReview(verdict, 1) === 'hold')

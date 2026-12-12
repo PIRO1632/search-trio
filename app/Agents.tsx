@@ -23,6 +23,8 @@ function jobState(job: Job, name: string) {
   const latest = job?.steps.filter((s) => s.name === name).at(-1)
   if (!latest) return job?.ended ? '未実行' : '待機中'
   if (latest.status === 'done') {
+    if (latest.verdict === 'hold') return '保存保留'
+    if (latest.verdict === 'rewrite') return '差し戻し'
     if (name === review.name && job?.steps.at(-1)?.name === write.name) return '差し戻し'
     return '完了'
   }
@@ -39,7 +41,7 @@ function AgentCard({ agent, state }: { agent: (typeof guide)[number]; state: str
     ? LoaderCircle
     : state === '完了'
       ? Check
-      : ['エラー', '差し戻し', '未確認'].includes(state)
+      : ['エラー', '差し戻し', '未確認', '保存保留'].includes(state)
         ? CircleAlert
         : Clock3
   return (

@@ -8,7 +8,9 @@ import type { Step } from '../server/article'
 
 export const offline = location.protocol === 'file:'
 
-type Progress = Pick<Step, 'name' | 'model' | 'ms'> & { status: Step['status'] | 'error' }
+type Progress = Pick<Step, 'name' | 'model' | 'ms' | 'score' | 'verdict'> & {
+  status: Step['status'] | 'error'
+}
 type Job = {
   queryId: string
   id?: string
@@ -60,6 +62,8 @@ function validSteps(steps: unknown): steps is Progress[] {
         typeof s.name === 'string' &&
         (s.model === undefined || typeof s.model === 'string') &&
         (s.status === 'running' || s.status === 'done' || s.status === 'error') &&
+        (s.score === undefined || (Number.isInteger(s.score) && s.score >= 0 && s.score <= 100)) &&
+        (s.verdict === undefined || ['human_review', 'rewrite', 'hold'].includes(s.verdict)) &&
         (s.ms == null || (Number.isFinite(s.ms) && s.ms >= 0)),
     )
   )
@@ -232,7 +236,19 @@ export function useArticleJob(save: (draft: Draft) => void) {
       const steps: Progress[] = sequence
         .slice(0, index + 1)
         .map(({ name, model }, i) =>
-          i === index ? { name, model, status: 'running' } : { name, model, status: 'done', ms: 1800 },
+          i === index
+            ? { name, model, status: 'running' }
+            : {
+                name,
+                model,
+                status: 'done',
+                ms: 1800,
+                ...(name === 'review'
+                  ? i < agents.length
+                    ? { score: 91, verdict: 'rewrite' as const }
+                    : { score: 97, verdict: 'human_review' as const }
+                  : {}),
+              },
         )
       const finished = index === sequence.length
       const ended = finished ? Date.now() : undefined
