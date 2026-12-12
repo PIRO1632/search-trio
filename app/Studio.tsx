@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, planFor, markdown, download, type Draft } from '../seo/compose'
+import { compose, planFor, markdown, download, type Draft, type Ground } from '../seo/compose'
 import { writeArticle } from './article'
 import type { Job } from './article'
 import { Evidence } from './Dashboard'
@@ -173,8 +173,8 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
     setSeconds(0)
     setError('')
     try {
-      const { title, body } = await writeArticle(queryId, setJob)
-      const draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), title, body }
+      const written = await writeArticle(queryId, setJob)
+      const draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
       save(draft)
       // 別の画面へ移った人の操作を、編集画面への移動で中断させない
       if (shown.current) location.hash = 'edit/' + draft.id
@@ -311,9 +311,39 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
             </div>
           </div>
         </section>
-        <Evidence item={item} />
+        <div className="aside">
+          {draft.grounds && <Grounds grounds={draft.grounds} />}
+          <Evidence item={item} />
+        </div>
       </div>
     </>
+  )
+}
+function Grounds({ grounds }: { grounds: Ground[] }) {
+  return (
+    <section className="box evidence grounds" aria-labelledby="groundsTitle">
+      <h2 id="groundsTitle">段落ごとの根拠</h2>
+      <p>
+        AIが書いた時点で「使った」と答えた情報です。あとから本文を直しても、ここは変わりません。料金などは元の情報で確かめてください。
+      </p>
+      {grounds.map(({ heading, sources }, i) => (
+        <div key={i}>
+          <h3>{heading}</h3>
+          {sources.length ? (
+            <ul>
+              {sources.map(({ id, kind, text }) => (
+                <li key={id}>
+                  <b>{kind === 'fact' ? '店舗情報' : 'お客様の声'}</b>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="warning">根拠の記録がない段落です。内容を確かめてください。</p>
+          )}
+        </div>
+      ))}
+    </section>
   )
 }
 const fmtLength = (d: Draft) => [...d.body.replace(/\s|## /g, '')].length + '文字'

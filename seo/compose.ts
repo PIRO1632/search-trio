@@ -6,7 +6,15 @@ export type Plan = {
   note: string
   compact: boolean
 }
-export type Draft = { id: string; queryId: string; updated: number; title: string; body: string }
+export type Ground = { heading: string; sources: { id: string; kind: 'fact' | 'voice'; text: string }[] }
+export type Draft = {
+  id: string
+  queryId: string
+  updated: number
+  title: string
+  body: string
+  grounds?: Ground[]
+}
 export function planFor(key: string): Plan {
   const article = articleFor(key)
   return {
