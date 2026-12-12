@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>記事づくりの動作確認</title>
+    <style>
+      body { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; font: 16px/1.8 system-ui, sans-serif; color: #19233b; }
+      h1 { font-size: 22px; }
+      h2 { margin: 32px 0 8px; font-size: 20px; line-height: 1.5; }
+      h3 { margin: 28px 0 4px; font-size: 17px; }
+      form { display: flex; flex-wrap: wrap; gap: 8px; }
+      select, button { min-height: 44px; padding: 0 14px; border: 1px solid #b9c2d3; border-radius: 8px; font: inherit; }
+      select { flex: 1 1 220px; background: #fff; color: inherit; }
+      button { border-color: #4338ca; background: #4338ca; color: #fff; }
+      button:disabled { opacity: 0.5; }
+      p { margin: 4px 0; white-space: pre-wrap; }
+      ul { margin: 8px 0 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: #eef1f8; font-size: 14px; }
+      .none { color: #b42318; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <h1>記事づくりの動作確認</h1>
+    <form>
+      <select aria-label="検索語">
+        <option value="puncture">自転車 パンク 出張修理</option>
+        <option value="tires">自転車 タイヤ 交換</option>
+        <option value="brakes">自転車 ブレーキ 調整</option>
+        <option value="chain">自転車 チェーン 手入れ</option>
+      </select>
+      <button>記事を作る</button>
+    </form>
+    <p role="status"></p>
+    <article></article>
+    <script>
+      const [form, button, status, article] = ['form', 'button', '[role=status]', 'article'].map((s) =>
+        document.querySelector(s),
+      )
+      const add = (parent, tag, text, className = '') =>
+        parent.appendChild(Object.assign(document.createElement(tag), { textContent: text, className }))
+
+      async function call(path, options) {
+        const response = await fetch(path, options)
+        const body = await response.json()
+        if (!response.ok) throw new Error(body.error)
+        return body
+      }
+
+      function show(job) {
+        const sources = new Map(job.evidence.flatMap((e) => [...e.facts, e.voice]).map((s) => [s.id, s.text]))
+        add(article, 'h2', job.article.title)
+        for (const section of job.article.sections) {
+          add(article, 'h3', section.heading)
+          add(article, 'p', section.text)
+          if (!section.sources.length) add(article, 'p', '根拠につながっていない段落です', 'none')
+          else {
+            const list = add(article, 'ul', '')
+            for (const id of section.sources) add(list, 'li', `${id}: ${sources.get(id)}`)
+          }
+        }
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        button.disabled = true
+        article.replaceChildren()
+        const started = Date.now()
+        const seconds = () => ((Date.now() - started) / 1000).toFixed(0) + '秒'
+        try {
+          const { id } = await call('/api/articles', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ queryId: form.querySelector('select').value }),
+          })
+          for (;;) {
+            const job = await call('/api/articles/' + id)
+            if (job.status === 'error') throw new Error(job.error)
+            if (job.status === 'done') {
+              show(job)
+              status.textContent = `できました（${seconds()}）`
+              break
+            }
+            const step = job.steps.find((s) => s.status === 'running')
+            status.textContent = `${step ? step.name + ' が作業中' : '根拠を集めています'}（${seconds()}）`
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+          }
+        } catch (error) {
+          status.textContent = error.message || 'つながりませんでした。'
+        } finally {
+          button.disabled = false
+        }
+      })
+    </script>
+  </body>
+</html>
