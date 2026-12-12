@@ -82,14 +82,14 @@ npm run build
 
 今は、企画 → 取材 → 構成 → 執筆 → 校閲の順に動きます。指示文は [seo/agents/definitions.ts](seo/agents/definitions.ts) にあります。1本にかかる時間は20〜40秒です。
 
-エージェントを増やすときは `agents/index.ts` に `name`・`model`・`system`・`schema` を足します。`label` に「執筆」のような日本語の名前を書くと、画面の進み具合にその名前が出ます。`name` は半角の英字で書きます。
+エージェントを増やすときは `seo/agents/definitions.ts` に `name`・`model`・`system`・`schema` を定義し、`agents/index.ts` の `agents` に登録します。`labels` に「執筆」のような日本語の名前を書くと、画面の進み具合にその名前が出ます。`name` は半角の英字で書きます。
 
 | `name` | 受け取るもの | 返すもの |
 | --- | --- | --- |
 | `write` | 上の項目。書き直しのときは `outputs.write`（前回の原稿）と `outputs.review`（校閲の指摘）も | `title` と `sections`（`heading`・`text`・`sources`） |
 | `review` | 上の項目。原稿は `outputs.write` に入る | `score`（0〜100の数字）、`blockers`（重大な問題の一覧）、`fixes`（直してほしい点の一覧）。一覧は、なければ空 |
 
-`review` は `write` より後ろに置きます。`review` の返すものがこの形でないときは、点数が高くても合格にしません。`review` があるときは最後の `write` の出力が記事になり、ないときは最後のエージェントの出力が記事になるので、`title` と `sections` を返してください。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
+`review` は `write` より後ろに置きます。`review` の返すものがこの形でないときは、点数が高くても合格にしません。記事になるのは、校閲に合格した `write` の出力です。`sources` には、使った店舗情報（`F1` など）とお客様の声（`V1` など）の `id` を入れます。店舗情報は [graph/shop.json](graph/shop.json) にある架空のデータです。
 
 サーバーを動かしているときは、画面からも作れます。検索語を選んで「記事を作成」の画面を開き、モードを決めて「記事を作成」を押します。
 
@@ -128,6 +128,18 @@ URLを知っている人は誰でも使え、記事を作るたびに Nebius の
 ### 分析から記事作成へ渡すデータ
 
 [検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
+
+### 記事作成と週次分析の6つのAI
+
+[実行順](agents/index.ts) は企画 → 取材 → 構成 → 執筆 → 校閲です。95点未満または重大な指摘がある場合は、執筆と校閲を1回だけやり直します。再び基準に届かなければ、記事を保存する前に止まります。公開の条件はサイトの実行モードで決まります。
+
+[各AIの定義](seo/agents/definitions.ts) と [入出力例](seo/agents/example.json) はサーバー用です。週次分析の `analyze` は `{ previous, current }` を別途渡して使います。[接続手順と校閲ルール](docs/plans/hiro.md) を参照してください。`node --test tests/agents.test.mjs` で外部接続なしで確認できます。
+
+## 記事の自動公開
+
+「記事を作成」の画面の投稿は、確認モードと自動モードを試せる投稿デモです。CMSに接続する場合は「公開」画面を使います。
+
+「公開」から、原稿の承認後に公開するモードと、条件を満たす記事を自動公開するモードをサイトごとに選べます。手動、レポート更新、週次チェックが実行の入口です。[テスト用CMSの設定とレポート・外部CMSの接続形式](docs/publish-workflow.md)に沿って設定してください。
 
 ## 開発の進め方
 

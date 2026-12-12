@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { agents as defaultAgents } from '../agents/index.ts'
+import { labels, runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
 import { runAgent } from './nebius.ts'
-import type { Agent } from './nebius.ts'
-import { passed, readReview, rejection } from './review.ts'
+import type { Research } from './workflow-input.ts'
 
 const read = (file: string) => readFileSync(new URL('../graph/' + file, import.meta.url), 'utf8')
 const evidenceQuery = read('evidence.cypher')
@@ -35,72 +34,47 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
   return [...new Set(known)].filter((id) => words.has(id))
 }
 
-// review のあとに write があると、校閲を通らない原稿が保存される
-function writerOf(agents: Agent[]) {
-  const names = agents.map(({ name }) => name)
-  const write = names.lastIndexOf('write')
-  const review = names.indexOf('review')
-  if (review !== -1 && (write === -1 || write > review))
-    throw new Error('review は write のあとに置いてください')
-  return agents[write]
-}
-
 export async function createArticle(
   queryId: string,
   onProgress: (steps: Step[]) => void = () => {},
-  agents: Agent[] = defaultAgents,
+  research?: Research,
+  database?: string,
 ) {
-  const writer = writerOf(agents)
   const [query] = await cypher<Record<string, unknown>>(
     `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
      RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
             properties(ad) AS ad, properties(organic) AS organic`,
     { queryId },
+    database,
   )
   if (!query) throw new Error('検索語が見つかりません: ' + queryId)
-  const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
+  const evidence = await cypher<Evidence>(evidenceQuery, { queryId }, database)
 
   const steps: Step[] = []
-  const outputs: Record<string, unknown> = {}
-  async function run(agent: Agent, suffix = '', extra: object = {}) {
-    const name = (agent.label ?? agent.name) + suffix
-    const step: Step = { agent: agent.name, name, model: agent.model, status: 'running' }
+  const approved = await runArticleAgents(async (agent, outputs) => {
+    const again = steps.some((step) => step.agent === agent.name)
+    const suffix = !again ? '' : agent.name === 'review' ? '（2回目）' : '（書き直し）'
+    const step: Step = {
+      agent: agent.name,
+      name: (labels[agent.name] ?? agent.name) + suffix,
+      model: agent.model,
+      status: 'running',
+    }
     steps.push(step)
     onProgress(steps)
-    // 前回の校閲が見えると、直した原稿を見ずに同じ指摘と点数を繰り返しやすい
-    const { [agent.name]: _previous, ...others } = outputs
     const started = Date.now()
-    step.output = outputs[agent.name] = await runAgent(agent, {
-      ...query,
-      evidence,
-      outputs: others,
-      ...extra,
-    })
+    step.output = await runAgent(agent, { ...query, ...research, evidence, outputs })
     step.ms = Date.now() - started
     step.status = 'done'
     onProgress(steps)
     return step.output
-  }
+  })
 
-  let reviewed = false
-  for (const agent of agents) {
-    const output = await run(agent)
-    if (agent.name !== 'review') continue
-    reviewed = true
-    const first = readReview(output)
-    if (passed(first)) continue
-    await run(writer, '（書き直し）', { outputs: { ...outputs } })
-    const second = readReview(await run(agent, '（2回目）'))
-    if (!passed(second)) throw rejection(second)
-  }
-
-  const { title, sections } = (reviewed ? outputs.write : steps.at(-1)?.output) as {
-    title: string
-    sections: Section[]
-  }
-  if (!title || !sections?.length)
-    throw new Error('記事を書くエージェントは title と sections を返してください')
+  const { title, sections } = approved as { title: string; sections: Section[] }
+  if (!title || !sections?.length) throw new Error('執筆AIの題名または本文が空です')
   const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
+  if (research && sections.some((section) => section.sources.some((id) => !known.includes(id))))
+    throw new Error('記事に取得していない出典IDが含まれています')
   const grounded = sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) }))
   const article: Article = {
     id: randomUUID(),
@@ -108,10 +82,14 @@ export async function createArticle(
     body: grounded.map((s) => `## ${s.heading}\n\n${s.text}`).join('\n\n'),
     sections: grounded,
   }
-  await cypher(saveQuery, {
-    queryId,
-    article,
-    steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
-  })
+  await cypher(
+    saveQuery,
+    {
+      queryId,
+      article,
+      steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
+    },
+    database,
+  )
   return { article, evidence, steps }
 }
