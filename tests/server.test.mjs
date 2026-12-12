@@ -2,13 +2,48 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { request } from 'node:http'
 import { createApp } from '../server/index.ts'
+import { neo4jJobs } from '../server/jobs.ts'
 
 const evidence = [{ topic: '出張料金', missing: true, facts: [], voice: {}, related: [] }]
 const step = { name: 'write', model: 'test-model', status: 'done', ms: 5, output: '途中の出力' }
 const article = { id: 'a1', title: '題名', body: '## 見出し\n\n本文', sections: [] }
 
-async function serve(t, create = async () => assert.fail('記事を作る処理を呼んではいけない')) {
-  const server = createApp(create)
+function memoryStore(rows = new Map()) {
+  return {
+    rows,
+    add: async ({ id, queryId }) => void rows.set(id, { queryId, status: 'queued', steps: [] }),
+    start: async (id) => void (rows.get(id).status = 'running'),
+    finish: async (id, job) => void Object.assign(rows.get(id) ?? {}, structuredClone(job)),
+    find: async (id) => {
+      if (!rows.has(id)) return
+      const { queryId, ...job } = rows.get(id)
+      return job
+    },
+    resume: async () => {
+      const queued = []
+      for (const [id, row] of rows) {
+        if (row.status === 'running') Object.assign(row, { status: 'error', error: '止まりました。' })
+        if (row.status === 'queued') queued.push({ id, queryId: row.queryId })
+      }
+      return queued
+    },
+  }
+}
+
+async function until(check) {
+  for (let i = 0; i < 100; i++) {
+    if (await check()) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.fail('待っても条件を満たさない')
+}
+
+async function serve(
+  t,
+  create = async () => assert.fail('記事を作る処理を呼んではいけない'),
+  store = memoryStore(),
+) {
+  const server = createApp(create, store)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
@@ -23,14 +58,16 @@ async function serve(t, create = async () => assert.fail('記事を作る処理�
     })
   const get = async (id) => (await fetch(base + '/api/articles/' + id)).json()
   const finished = async (id) => {
-    for (let i = 0; i < 100; i++) {
-      const job = await get(id)
-      if (job.status !== 'running') return job
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    assert.fail('ジョブが終わらない')
+    let job
+    await until(async () => ['done', 'error'].includes((job = await get(id)).status))
+    return job
   }
-  return { base, post, get, finished }
+  const accept = async (queryId) => {
+    const response = await post({ queryId })
+    assert.equal(response.status, 202)
+    return (await response.json()).id
+  }
+  return { base, post, get, finished, accept }
 }
 
 test('GET / returns the built page and unknown paths return 404', async (t) => {
@@ -87,33 +124,161 @@ test('a page served through the tunnel can post because Host keeps the public na
   assert.equal(status, 202)
 })
 
-test('an article runs in the background, one at a time', async (t) => {
-  let finish
-  const { post, get, finished } = await serve(t, async (queryId, onProgress) => {
-    assert.equal(queryId, 'puncture')
+const result = { article, evidence, steps: [step] }
+const doneJob = {
+  status: 'done',
+  steps: [{ name: 'write', model: 'test-model', status: 'done', ms: 5 }],
+  article: { title: article.title, body: article.body, sections: [] },
+  evidence,
+}
+
+function pausedCreate() {
+  const started = []
+  const finish = []
+  const create = async (queryId, onProgress) => {
+    started.push(queryId)
     onProgress([{ ...step, status: 'running', ms: undefined }])
-    await new Promise((resolve) => (finish = resolve))
-    return { article, evidence, steps: [step] }
-  })
-  const response = await post({ queryId: 'puncture' })
-  assert.equal(response.status, 202)
-  const { id } = await response.json()
-  assert.deepEqual(await get(id), {
+    await new Promise((resolve) => finish.push(resolve))
+    return result
+  }
+  return { create, started, finish }
+}
+
+test('articles run one at a time in the order they were accepted', async (t) => {
+  const { create, started, finish } = pausedCreate()
+  const { get, finished, accept } = await serve(t, create)
+  const ids = []
+  for (const queryId of ['puncture', 'tires', 'brakes']) ids.push(await accept(queryId))
+  await until(() => started.length === 1)
+  assert.deepEqual(await get(ids[0]), {
     status: 'running',
     steps: [{ name: 'write', model: 'test-model', status: 'running' }],
   })
+  assert.deepEqual(await get(ids[1]), { status: 'queued', steps: [] })
 
-  const second = await post({ queryId: 'tires' })
-  assert.equal(second.status, 409)
-  assert.ok((await second.json()).error)
+  finish[0]()
+  assert.deepEqual(await finished(ids[0]), doneJob)
+  await until(() => started.length === 2)
+  assert.equal((await get(ids[2])).status, 'queued')
+  finish[1]()
+  await until(() => started.length === 3)
+  finish[2]()
+  assert.deepEqual(await finished(ids[2]), doneJob)
+  assert.deepEqual(started, ['puncture', 'tires', 'brakes'])
+})
 
-  finish()
-  assert.deepEqual(await finished(id), {
-    status: 'done',
-    steps: [{ name: 'write', model: 'test-model', status: 'done', ms: 5 }],
-    article: { title: article.title, body: article.body, sections: [] },
-    evidence,
+test('only ten articles can wait', async (t) => {
+  const { create, started, finish } = pausedCreate()
+  const { post, accept } = await serve(t, create)
+  await accept('puncture')
+  await until(() => started.length === 1)
+  const responses = await Promise.all(Array.from({ length: 12 }, () => post({ queryId: 'tires' })))
+  assert.deepEqual(responses.map((r) => r.status).sort(), [...Array(10).fill(202), 429, 429])
+  assert.ok((await responses.find((r) => r.status === 429).json()).error)
+
+  finish[0]()
+  await until(() => started.length === 2)
+  await accept('brakes')
+})
+
+test('a restart keeps results, resumes waiting jobs in order and fails the interrupted one', async (t) => {
+  const store = memoryStore(
+    new Map([
+      ['00000000-0000-4000-8000-000000000001', { queryId: 'puncture', ...doneJob }],
+      ['00000000-0000-4000-8000-000000000002', { queryId: 'puncture', status: 'running', steps: [] }],
+      ['00000000-0000-4000-8000-000000000003', { queryId: 'tires', status: 'queued', steps: [] }],
+      ['00000000-0000-4000-8000-000000000004', { queryId: 'brakes', status: 'queued', steps: [] }],
+    ]),
+  )
+  const started = []
+  const create = async (queryId) => (started.push(queryId), result)
+  const { get, finished, accept } = await serve(t, create, store)
+  const [done, interrupted, , last] = [...store.rows.keys()]
+  await finished(await accept('chain'))
+  assert.deepEqual(started, ['tires', 'brakes', 'chain'])
+  assert.deepEqual(await get(done), doneJob)
+  assert.equal((await get(interrupted)).status, 'error')
+  assert.equal((await get(last)).status, 'done')
+})
+
+test('a server that cannot take its port leaves the jobs alone', async (t) => {
+  const { base } = await serve(t)
+  const store = { ...memoryStore(), resume: () => assert.fail('続きを読み込んではいけない') }
+  const second = createApp(async () => result, store)
+  const error = await new Promise((resolve) => {
+    second.once('error', resolve)
+    second.listen(Number(new URL(base).port), '127.0.0.1')
   })
+  assert.equal(error.code, 'EADDRINUSE')
+})
+
+test('a job that cannot be saved is refused and never runs', async (t) => {
+  const log = t.mock.method(console, 'error', () => {})
+  const store = memoryStore()
+  const { add } = store
+  store.add = async () => {
+    throw new Error('Neo4j: secret-host')
+  }
+  const started = []
+  const create = async (queryId) => (started.push(queryId), result)
+  const { post, finished, accept } = await serve(t, create, store)
+  const response = await post({ queryId: 'puncture' })
+  assert.equal(response.status, 503)
+  const body = await response.text()
+  assert.ok(JSON.parse(body).error)
+  assert.doesNotMatch(body, /secret-host/)
+  assert.match(String(log.mock.calls[0].arguments[1]), /secret-host/)
+
+  store.add = add
+  await finished(await accept('tires'))
+  assert.deepEqual(started, ['tires'])
+})
+
+test('jobs left from the last run are loaded again after a failure', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const id = '00000000-0000-4000-8000-000000000001'
+  const store = memoryStore(new Map([[id, { queryId: 'tires', status: 'queued', steps: [] }]]))
+  const { resume } = store
+  store.resume = async () => {
+    throw new Error('Neo4j: secret-host')
+  }
+  const { post, finished, accept } = await serve(t, async () => result, store)
+  assert.equal((await post({ queryId: 'puncture' })).status, 503)
+  store.resume = resume
+  await accept('puncture')
+  assert.equal((await finished(id)).status, 'done')
+})
+
+test('a result that cannot be saved is still returned and the next job runs', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const store = memoryStore()
+  store.finish = async () => {
+    throw new Error('Neo4j: secret-host')
+  }
+  const { finished, accept } = await serve(t, async () => result, store)
+  const ids = [await accept('puncture'), await accept('tires')]
+  for (const id of ids) assert.deepEqual(await finished(id), doneJob)
+})
+
+test('a server touches only its own jobs in Neo4j', async (t) => {
+  for (const name of ['NEO4J_URI', 'NEO4J_USERNAME', 'NEO4J_PASSWORD', 'NEO4J_DATABASE']) {
+    const before = process.env[name]
+    t.after(() => (before === undefined ? delete process.env[name] : (process.env[name] = before)))
+    process.env[name] = name === 'NEO4J_URI' ? 'neo4j+s://example.invalid' : 'test'
+  }
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    sent.push(JSON.parse(body))
+    return Response.json({ data: { fields: ['id', 'queryId'], values: [['j1', 'tires']] } })
+  })
+  const store = neo4jJobs('pc-a:8787')
+  await store.add({ id: 'j1', queryId: 'tires', createdAt: 1 })
+  assert.deepEqual(await store.resume(), [{ id: 'j1', queryId: 'tires' }])
+  assert.equal(sent.length, 3)
+  for (const { statement, parameters } of sent) {
+    assert.match(statement, /\(j:Job \{[^}]*server: \$serverId/)
+    assert.equal(parameters.serverId, 'pc-a:8787')
+  }
 })
 
 test('a failure hides internal details and lets the next article start', async (t) => {

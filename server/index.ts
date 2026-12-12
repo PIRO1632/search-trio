@@ -1,19 +1,13 @@
-import { randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express'
 import { createArticle } from './article.ts'
-import type { Article, Evidence, Step } from './article.ts'
-
-type Job = {
-  status: 'running' | 'done' | 'error'
-  steps: Step[]
-  article?: Article
-  evidence?: Evidence[]
-  error?: string
-}
+import { neo4jJobs } from './jobs.ts'
+import type { JobStore } from './jobs.ts'
+import { createQueue } from './queue.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const queryIds = new Set(
@@ -23,6 +17,8 @@ const queryIds = new Set(
     }[]
   ).map((row) => row.id),
 )
+
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 function page(res: Response, file: string) {
   // 絶対パスを渡すと、.claude/worktrees/ のように点で始まるフォルダの下では配信を拒まれる
@@ -58,46 +54,20 @@ const onError: ErrorRequestHandler = (error, _req, res, next) => {
   res.status(500).json({ error: 'サーバーで問題が起きました。' })
 }
 
-function view({ status, steps, article, evidence, error }: Job) {
-  return {
-    status,
-    steps: steps.map(({ name, model, status, ms }) => ({ name, model, status, ms })),
-    article: article && { title: article.title, body: article.body, sections: article.sections },
-    evidence,
-    error,
-  }
-}
+export function createApp(create: typeof createArticle, store: JobStore) {
+  const queue = createQueue(create, store)
 
-export function createApp(create: typeof createArticle = createArticle) {
-  const jobs = new Map<string, Job>()
-  let busy = false
-
-  async function run(job: Job, queryId: string) {
-    busy = true
-    try {
-      const { article, evidence, steps } = await create(queryId, (steps) => {
-        job.steps = steps
-      })
-      Object.assign(job, { status: 'done', article, evidence, steps })
-    } catch (error) {
-      console.error('記事を作れませんでした:', error)
-      Object.assign(job, { status: 'error', error: '記事を作れませんでした。もう一度お試しください。' })
-    } finally {
-      busy = false
-    }
-  }
-
-  function start(req: Request, res: Response) {
+  async function start(req: Request, res: Response) {
     const queryId = req.body?.queryId
     if (!queryIds.has(queryId)) return void res.status(400).json({ error: '検索語が見つかりません。' })
-    if (busy)
-      return void res.status(409).json({ error: '別の記事を作成中です。終わってからお試しください。' })
-
-    const id = randomUUID()
-    const job: Job = { status: 'running', steps: [] }
-    jobs.set(id, job)
-    void run(job, queryId)
-    res.status(202).json({ id })
+    try {
+      const id = await queue.add(queryId)
+      if (id) res.status(202).json({ id })
+      else res.status(429).json({ error: '順番待ちがいっぱいです。少し待ってからお試しください。' })
+    } catch (error) {
+      console.error('記事づくりを受け付けられませんでした:', error)
+      res.status(503).json({ error: '受け付けられませんでした。少し待ってからお試しください。' })
+    }
   }
 
   const app = express()
@@ -105,17 +75,30 @@ export function createApp(create: typeof createArticle = createArticle) {
   app.get('/', (_req, res) => page(res, 'dist/index.html'))
   app.get('/check', (_req, res) => page(res, 'server/check.html'))
   app.post('/api/articles', sameOriginJson, express.json({ limit: 10_000 }), start)
-  app.get('/api/articles/:id', (req, res, next) => {
-    const job = jobs.get(req.params.id)
+  app.get('/api/articles/:id', async (req, res, next) => {
+    // 公開中は誰でも呼べるため、id の形でないものは Neo4j に問い合わせない
+    const job = uuid.test(req.params.id) && (await queue.find(req.params.id))
     if (!job) return next()
-    res.json(view(job))
+    res.json(job)
   })
   app.use((_req, res) => void res.status(404).json({ error: '見つかりません。' }))
   app.use(onError)
-  return createServer(app)
+  const server = createServer(app)
+  // ポートを取れなかった2つ目のサーバーが、動いているサーバーの Job を error にするのを防ぐ
+  server.once('listening', () => {
+    queue
+      .resume()
+      .catch((error) =>
+        console.error('前回の続きを読み込めませんでした。次の依頼で読み直します:', error),
+      )
+  })
+  return server
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787)
-  createApp().listen(port, '127.0.0.1', () => console.log(`http://localhost:${port} を開いてください`))
+  const serverId = process.env.JOB_SERVER_ID || `${hostname()}:${port}`
+  createApp(createArticle, neo4jJobs(serverId)).listen(port, '127.0.0.1', () =>
+    console.log(`http://localhost:${port} を開いてください`),
+  )
 }

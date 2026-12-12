@@ -82,7 +82,7 @@
               break
             }
             const step = job.steps.find((s) => s.status === 'running')
-            status.textContent = `${step ? step.name + ' が作業中' : '根拠を集めています'}（${seconds()}）`
+            status.textContent = `${job.status === 'queued' ? '順番待ちです' : step ? step.name + ' が作業中' : '根拠を集めています'}（${seconds()}）`
             await new Promise((resolve) => setTimeout(resolve, 1000))
           }
         } catch (error) {

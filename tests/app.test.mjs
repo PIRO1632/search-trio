@@ -176,7 +176,10 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.goto('http://localhost/#plan/puncture')
   await button.waitFor()
   assert.deepEqual(calls, [])
+  job = { status: 'queued', steps: [] }
   await button.click()
+  await page.getByText('順番待ちです').waitFor()
+  job = running
   await working.waitFor()
   assert.ok(await button.isDisabled())
   await page.getByText(/（[1-9]秒）/).waitFor()
@@ -206,8 +209,8 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.goto('http://localhost/#plan/brakes')
   job = { status: 'error', steps: [], error: '記事を作れませんでした。' }
   await fails('記事を作れませんでした。')
-  posted = { status: 409, json: { error: '別の記事を作成中です。' } }
-  await fails('別の記事を作成中です。')
+  posted = { status: 429, json: { error: '順番待ちがいっぱいです。' } }
+  await fails('順番待ちがいっぱいです。')
   posted = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
   await fails('AIのサーバーにつながりませんでした。')
   await page.goto(url + '#plan/brakes')

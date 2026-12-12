@@ -15,6 +15,7 @@ import {
 import { actions, queries, type Query } from '../ads/metrics'
 import { compose, planFor, markdown, download, type Draft } from '../seo/compose'
 import { writeArticle } from './article'
+import type { Job } from './article'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -150,7 +151,7 @@ export function Planner({ item, save }: { item: Query; save: Save }) {
 }
 function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
   const [busy, setBusy] = useState(false)
-  const [step, setStep] = useState<string>()
+  const [job, setJob] = useState<Job>()
   const [seconds, setSeconds] = useState(0)
   const [error, setError] = useState('')
   const shown = useRef(false)
@@ -168,11 +169,11 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
   }, [busy])
   async function start() {
     setBusy(true)
-    setStep(undefined)
+    setJob(undefined)
     setSeconds(0)
     setError('')
     try {
-      const { title, body } = await writeArticle(queryId, setStep)
+      const { title, body } = await writeArticle(queryId, setJob)
       const draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), title, body }
       save(draft)
       // 別の画面へ移った人の操作を、編集画面への移動で中断させない
@@ -183,6 +184,7 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
       setBusy(false)
     }
   }
+  const step = job?.steps.find((s) => s.status === 'running')?.name
   return (
     <>
       <button type="button" className="secondary wide" disabled={busy} onClick={start}>
@@ -195,7 +197,11 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
       <div aria-live="polite">
         {busy && (
           <p className="foot">
-            {step ? `エージェント「${step}」が作業中` : '記事の材料を集めています'}
+            {job?.status === 'queued'
+              ? '順番待ちです'
+              : step
+                ? `エージェント「${step}」が作業中`
+                : '記事の材料を集めています'}
             {/* 1秒ごとの読み上げを避ける */}
             <span aria-hidden="true">（{seconds}秒）</span>
             <br />
