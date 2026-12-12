@@ -152,3 +152,66 @@ test('private mode without storage still allows local download', async (t) => {
   await p.getByRole('button', { name: 'Markdownを保存' }).click()
   assert.match((await download).suggestedFilename(), /\.md$/)
 })
+test('AI article opens in the editor, stays put after leaving, and explains failures', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
+  t.after(() => page.close())
+  page.setDefaultTimeout(4500)
+  const html = await readFile(new URL(url), 'utf8')
+  const article = { title: 'AIの題名', body: '## AIの見出し\n\nAIの本文' }
+  const running = { status: 'running', steps: [{ name: 'write', status: 'running' }] }
+  const done = { status: 'done', steps: [], article }
+  let posted = { status: 202, json: { id: 'a1' } }
+  let job = running
+  const calls = []
+  await page.route('http://localhost/**', (route) => {
+    const request = route.request()
+    const { pathname } = new URL(request.url())
+    if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
+    calls.push([request.method(), pathname, request.postDataJSON()])
+    return route.fulfill(request.method() === 'POST' ? posted : { json: job })
+  })
+  const button = page.getByRole('button', { name: 'AIで記事を1本作る' })
+  const working = page.getByText('エージェント「write」が作業中')
+
+  await page.goto('http://localhost/#plan/puncture')
+  await button.waitFor()
+  assert.deepEqual(calls, [])
+  await button.click()
+  await working.waitFor()
+  assert.ok(await button.isDisabled())
+  await page.getByText(/（[1-9]秒）/).waitFor()
+  job = done
+  await page.waitForURL(/#edit\//)
+  assert.equal(await page.locator('.editor input').inputValue(), article.title)
+  assert.equal(await page.locator('.editor textarea').inputValue(), article.body)
+  assert.deepEqual(calls[0], ['POST', '/api/articles', { queryId: 'puncture' }])
+  assert.deepEqual(calls[1], ['GET', '/api/articles/a1', null])
+
+  job = running
+  await page.goto('http://localhost/#plan/tires')
+  await button.click()
+  await working.waitFor()
+  await page.goto('http://localhost/#drafts')
+  assert.equal(await page.locator('.draft').count(), 1)
+  job = done
+  await page.locator('.draft').nth(1).waitFor()
+  assert.equal(new URL(page.url()).hash, '#drafts')
+
+  const fails = async (message) => {
+    await button.click()
+    await page.getByText(message).waitFor()
+    await page.getByText('「本文を作成」なら').waitFor()
+    assert.ok(await button.isEnabled())
+  }
+  await page.goto('http://localhost/#plan/brakes')
+  job = { status: 'error', steps: [], error: '記事を作れませんでした。' }
+  await fails('記事を作れませんでした。')
+  posted = { status: 409, json: { error: '別の記事を作成中です。' } }
+  await fails('別の記事を作成中です。')
+  posted = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
+  await fails('AIのサーバーにつながりませんでした。')
+  await page.goto(url + '#plan/brakes')
+  await fails('AIのサーバーにつながりませんでした。')
+  await page.getByRole('button', { name: '本文を作成' }).click()
+  await page.locator('.editor textarea').waitFor()
+})
