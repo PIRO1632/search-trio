@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, planFor, markdown, download, type Draft } from '../seo/compose'
+import { compose, markdown, download, type Draft, type Plan } from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -42,8 +42,19 @@ export function Choose() {
     </div>
   )
 }
-export function Planner({ item, save }: { item: Query; save: Save }) {
-  const [plan, change] = useState(() => planFor(item.id))
+export function Planner({
+  item,
+  save,
+  plan,
+  change,
+  children,
+}: {
+  item: Query
+  save: Save
+  plan: Plan
+  change: (plan: Plan) => void
+  children: ReactNode
+}) {
   const valid =
     plan.title.trim() &&
     plan.headings.some((h) => h.include) &&
@@ -57,6 +68,7 @@ export function Planner({ item, save }: { item: Query; save: Save }) {
           <ChevronRight size={14} />
         </a>
       </div>
+      {children}
       <div className="studio">
         <form
           className="box form"
@@ -145,7 +157,17 @@ export function Planner({ item, save }: { item: Query; save: Save }) {
     </>
   )
 }
-export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; persisted: boolean }) {
+export function Editor({
+  draft,
+  save,
+  persisted,
+  children,
+}: {
+  draft: Draft
+  save: Save
+  persisted: boolean
+  children: ReactNode
+}) {
   const [preview, toggle] = useState(false)
   const [message, say] = useState('')
   const item = queries.find((q) => q.id === draft.queryId)!
@@ -170,6 +192,7 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
           <ChevronRight size={15} />
         </a>
       </div>
+      {children}
       <div className="studio">
         <section className="box form editor">
           <div className="row">
@@ -243,7 +266,15 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
   )
 }
 const fmtLength = (d: Draft) => [...d.body.replace(/\s|## /g, '')].length + '文字'
-export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
+export function Drafts({
+  drafts,
+  save,
+  children,
+}: {
+  drafts: Draft[]
+  save: Save
+  children: ReactNode
+}) {
   const [remove, setRemove] = useState('')
   return (
     <>
@@ -254,6 +285,7 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
           記事を作成
         </a>
       </div>
+      {children}
       <section className="box">
         {!drafts.length ? (
           <div className="empty">

@@ -361,15 +361,27 @@ dialog p {
   .container {
     width: 94%;
   }
+  .help {
+    margin-left: 8px;
+  }
+}
+@media (min-width: 781px) and (max-width: 1080px) {
   .account span {
     display: none;
   }
   nav {
-    gap: 14px;
-    margin-left: 34px;
+    gap: 12px;
+    margin-left: 22px;
   }
-  .help {
-    margin-left: 8px;
+}
+@media (min-width: 781px) and (max-width: 910px) {
+  nav a {
+    font-size: 13px;
+    padding: 0;
+    gap: 5px;
+  }
+  .account > svg {
+    display: none;
   }
 }
 @media (max-width: 780px) {
@@ -457,6 +469,20 @@ dialog p {
     padding: 6px 11px;
   }
 }
+@media (max-width: 520px) {
+  nav {
+    height: 56px;
+    gap: 0;
+    justify-content: space-between;
+  }
+  nav a {
+    flex-direction: column;
+    justify-content: center;
+    font-size: clamp(10px, 3vw, 12px);
+    gap: 2px;
+    padding: 0;
+  }
+}
 @media (max-width: 375px) {
   .container {
     width: calc(100% - 22px);
@@ -464,12 +490,16 @@ dialog p {
   .account span {
     font-size: 10px;
   }
-  .titleRow .tools .select > svg:first-child,
-  nav svg {
+  .titleRow .tools .select > svg:first-child {
     display: none;
   }
   .titleRow .tools .select select {
     margin-left: -10px;
     padding-left: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .account span {
+    display: none;
   }
 }

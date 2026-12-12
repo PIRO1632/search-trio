@@ -1,30 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, X } from 'lucide-react'
+import { Bike, Bot, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, X } from 'lucide-react'
+import { Agents } from './Agents'
+import { ArticleProgress, runningStep } from './ArticleProgress'
+import { offline, useArticleJob } from './useArticleJob'
 import { Dashboard } from './Dashboard'
 import { Reports } from './Reports'
 import { Choose, Planner, Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
 import { queries } from '../ads/metrics'
-import { readDrafts, writeDraft, type Draft } from '../seo/compose'
+import { planFor, readDrafts, writeDraft, type Draft, type Plan } from '../seo/compose'
 import './style.css'
 
 const navigation = [
   { key: 'home', label: 'ダッシュボード', Icon: LayoutDashboard },
   { key: 'report', label: '分析レポート', Icon: ChartNoAxesCombined },
   { key: 'drafts', label: '記事一覧', Icon: FileText },
+  { key: 'agents', label: 'AIエージェント', Icon: Bot },
 ]
 function App() {
   const [hash, navigate] = useState(location.hash)
   const [{ items, persisted }, setStorage] = useState(readDrafts)
+  const [plans, setPlans] = useState<Record<string, Plan>>({})
+  const run = useArticleJob(save)
   const help = useRef<HTMLDialogElement>(null)
   const main = useRef<HTMLElement>(null)
   const [page, id] = hash.slice(1).split('/')
-  const active = ['drafts', 'edit', 'plan', 'new'].includes(page)
+  const active = ['edit', 'plan', 'new'].includes(page)
     ? 'drafts'
-    : page === 'report'
-      ? 'report'
-      : 'home'
+    : (navigation.find((n) => n.key === page)?.key ?? 'home')
   const query = queries.find((q) => q.id === id)
   const draft = items.find((d) => d.id === id)
   useEffect(() => {
@@ -49,6 +53,7 @@ function App() {
   }, [active])
   function save(d: Draft, remove = false) {
     const ok = writeDraft(d, remove)
+    if (remove && ok && run.job?.draftId === d.id) run.clear()
     setStorage((prev) => {
       if (remove && !ok) return { ...prev, persisted: false }
       const rest = prev.items.filter((item) => item.id !== d.id)
@@ -68,13 +73,16 @@ function App() {
               <a key={key} href={'#' + key} aria-current={key === active ? 'page' : undefined}>
                 <Icon size={17} strokeWidth={2} />
                 {label}
+                {key === 'agents' && !offline && runningStep(run.job) && (
+                  <i className="navRunning" aria-hidden="true" />
+                )}
               </a>
             ))}
           </nav>
           <div className="account">
             <Bike size={19} />
             <span>サンプル自転車店</span>
-            <small>デモ</small>
+            <small>{offline ? 'デモ' : 'API版'}</small>
           </div>
           <button
             className="icon help"
@@ -91,16 +99,35 @@ function App() {
             このブラウザには変更を保存できません。閉じる前に記事をダウンロードしてください。
           </p>
         )}
-        {page === 'report' ? (
+        {page === 'agents' ? (
+          <Agents run={run} fromQuery={query?.id} />
+        ) : page === 'report' ? (
           <Reports tab={id} />
         ) : page === 'new' ? (
           <Choose />
         ) : page === 'plan' && query ? (
-          <Planner key={id} item={query} save={save} />
+          <Planner
+            key={id}
+            item={query}
+            plan={plans[id] ?? planFor(id)}
+            change={(plan) => setPlans({ ...plans, [id]: plan })}
+            save={(draft) => {
+              save(draft)
+              setPlans({ ...plans, [id]: planFor(id) })
+            }}
+          >
+            <ArticleProgress run={run} queryId={id} />
+          </Planner>
         ) : page === 'edit' && draft ? (
-          <Editor key={draft.id} draft={draft} persisted={persisted} save={save} />
+          <Editor key={draft.id} draft={draft} persisted={persisted} save={save}>
+            {(run.busy || run.job?.draftId === draft.id) && (
+              <ArticleProgress run={run} editing={draft.id} />
+            )}
+          </Editor>
         ) : active === 'drafts' ? (
-          <Drafts drafts={items} save={save} />
+          <Drafts drafts={items} save={save}>
+            {run.job && <ArticleProgress run={run} />}
+          </Drafts>
         ) : (
           <Dashboard />
         )}
@@ -133,7 +160,11 @@ function App() {
           </p>
           <h3>下書きの保存先</h3>
           <p>
-            ローカルAIの原稿を校正した文案を使用します。入力内容は外部へ送信しません。ブラウザのデータを消す前に、必要な原稿をMarkdownで保存してください。
+            「本文を作成」は確認済みの文案を使い、入力内容をこのブラウザに保存します。
+            {offline
+              ? '進行例は模擬再生です。'
+              : '「AIで記事を作成」はテーマのIDをサーバーに送り、生成した原稿をNeo4jとこのブラウザに保存します。その後の編集はブラウザ内にだけ保存します。'}
+            必要な原稿はMarkdownで保存してください。
           </p>
         </section>
       </dialog>

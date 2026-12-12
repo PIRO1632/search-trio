@@ -1,0 +1,249 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { chromium } from 'playwright'
+import { agents, analyze, review, write } from '../agents/index.ts'
+import example from '../seo/agents/example.json' with { type: 'json' }
+
+const file = new URL('../dist/index.html', import.meta.url)
+const html = await readFile(file, 'utf8')
+const article = { title: '出張修理の料金', body: '## 出張料\n\n料金を確認しましょう。' }
+const steps = [...agents, write, review].map(({ name }, i) => ({
+  name,
+  status: 'done',
+  model: 'test-' + name,
+  ms: 1234 + i * 100,
+}))
+const running = (i) => [
+  ...steps.slice(0, i),
+  { name: steps[i].name, model: steps[i].model, status: 'running' },
+]
+let browser
+before(async () => {
+  browser = await chromium.launch(process.env.TRIO_BROWSER ? { channel: process.env.TRIO_BROWSER } : {})
+})
+after(async () => browser?.close())
+
+async function open(t, width, api) {
+  const page = await browser.newPage({ viewport: { width, height: 820 } })
+  page.setDefaultTimeout(4500)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  // Intercept every network request, including unexpected ones. Never contact real services.
+  await page.route(/^https?:/, async (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (api && url.origin === 'https://trio.test') {
+      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
+      if (url.pathname === '/api/articles' && req.method() === 'POST') {
+        api.posts.push(req.postDataJSON())
+        return route.fulfill({ status: api.postStatus ?? 202, json: { id: 'job-1' } })
+      }
+      if (url.pathname === '/api/articles/job-1' && req.method() === 'GET')
+        return route.fulfill({ status: api.getStatus ?? 200, json: api.job })
+    }
+    errors.push(req.url())
+    return route.abort()
+  })
+  await page.goto(api ? 'https://trio.test/' : file.href)
+  await page.locator('.metric').first().waitFor()
+  return page
+}
+
+const button = (p, name) => p.getByRole('button', { name, exact: true })
+const link = (p, name) => p.getByRole('link', { name, exact: true })
+const start = (p) => button(p, 'AIで記事を作成')
+const checkWidth = async (p) => {
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+}
+
+test('単体HTMLの6定義は実際の指示文・モデル・スキーマ・入出力例と一致し、通信しない', async (t) => {
+  assert.doesNotMatch(
+    html,
+    /NEBIUS_API_KEY|NEO4J_PASSWORD|api\.tokenfactory|\/chat\/completions|Bearer /,
+  )
+  const p = await open(t, 1366)
+  await link(p, 'AIエージェント').click()
+  await p.getByText(/自動実行されません/).waitFor()
+  assert.equal(await p.locator('.stage.waiting').count(), 5)
+  assert.equal(await p.locator('.agentCard').count(), 6)
+  assert.equal(await p.locator('.stage.running,.isActive').count(), 0)
+  const outputs = {}
+  for (const [i, agent] of [...agents, analyze].entries()) {
+    const card = p.locator('.agentCard').nth(i)
+    assert.equal((await card.locator('.agentModel').textContent()).trim(), agent.model)
+    await card.getByRole('button').click()
+    const dialog = p.getByRole('dialog')
+    const code = dialog.locator('pre')
+    assert.equal(await code.textContent(), agent.system)
+    await button(dialog, '出力スキーマ').click()
+    assert.deepEqual(JSON.parse(await code.textContent()), agent.schema)
+    await button(dialog, '入出力例').click()
+    const sample = JSON.parse(await code.textContent())
+    if (agent === analyze) {
+      const { analyze: output, ...input } = example.weekly
+      assert.deepEqual(sample, { input, output })
+    } else {
+      assert.deepEqual(sample.input, { ...example.input, outputs })
+      assert.deepEqual(sample.output, example.outputs[agent.name])
+      outputs[agent.name] = sample.output
+    }
+    await p.keyboard.press('Escape')
+  }
+  for (const width of [320, 375, 390, 521, 751, 781, 911, 1081, 1366]) {
+    await p.setViewportSize({ width, height: 800 })
+    await checkWidth(p)
+    await button(p, '校閲AIの定義を見る').click()
+    const dialog = p.getByRole('dialog')
+    await button(dialog, '出力スキーマ').click()
+    assert.ok(
+      await dialog.evaluate(
+        (el) =>
+          el.scrollWidth === el.clientWidth &&
+          el.querySelector('pre').scrollWidth === el.querySelector('pre').clientWidth,
+      ),
+    )
+    await button(dialog, '閉じる').click()
+  }
+})
+
+test('単体の模擬再生は明示して停止でき、ページ移動しても原稿を作らない', async (t) => {
+  const p = await open(t, 390)
+  await link(p, 'AIエージェント').click()
+  await button(p, '進行例を再生').click()
+  await p.locator('.progressTitle').getByText('模擬再生', { exact: true }).waitFor()
+  await p.locator('.stage.running').waitFor()
+  await link(p, '記事作成に戻る').click()
+  await button(p, '再生を停止').click()
+  assert.equal(await p.locator('.stage.running').count(), 0)
+  assert.equal(await start(p).count(), 0)
+  await link(p, '記事一覧').click()
+  await p.getByRole('heading', { name: '記事一覧' }).waitFor()
+  await p.getByText('下書きはまだありません').waitFor()
+})
+
+test('通常の5工程：準備中は稼働なし。画面往復・連打で二重起動せず、別の下書きに保存', async (t) => {
+  const api = { posts: [], job: { status: 'running', steps: [] } }
+  const p = await open(t, 1366, api)
+  await p.getByText('このテーマで記事を作成').click()
+  const heading = p.getByLabel('見出し1', { exact: true })
+  await heading.fill('手動で入力した見出し')
+  await start(p).evaluate((b) => {
+    b.click()
+    b.click()
+  })
+  await p.getByText('記事の準備中').waitFor()
+  assert.equal(await p.locator('.stage.running').count(), 0)
+  api.job.steps = running(2)
+  await p.getByText('構成AIを実行中').waitFor()
+  await p.getByText(/test-outline/).waitFor()
+  await p.getByText(/経過 [1-9]/).waitFor()
+  await link(p, 'AIの定義を見る').click()
+  await p.getByRole('heading', { name: '構成AI 実行中' }).waitFor()
+  await link(p, '記事作成に戻る').click()
+  assert.equal(await heading.inputValue(), '手動で入力した見出し')
+  assert.equal(await start(p).count(), 0)
+  await link(p, '記事一覧').click()
+  await p.getByText('構成AIを実行中').waitFor()
+  api.job = { status: 'done', steps: steps.slice(0, 5), article }
+  await link(p, '下書きを開く').click()
+  assert.equal(await p.locator('.editor input').inputValue(), article.title)
+  assert.equal(await p.locator('.stage.done').count(), 5)
+  assert.equal(await p.locator('.editor textarea').inputValue(), article.body)
+  await p.locator('.editor textarea').fill('本人が編集した本文')
+  await p.reload()
+  assert.equal(await p.locator('.editor textarea').inputValue(), '本人が編集した本文')
+  await link(p, '記事一覧').click()
+  await p.getByRole('heading', { name: '記事一覧' }).waitFor()
+  assert.equal(await p.locator('.draft').count(), 1)
+  assert.deepEqual(api.posts, [{ queryId: example.queryId }])
+})
+
+test('スマホの差し戻し：再読み込み後も同じジョブで再執筆・再校閲を区別', async (t) => {
+  const api = { posts: [], job: { status: 'running', steps: running(5) } }
+  const p = await open(t, 320, api)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.getByText('このテーマで記事を作成').click()
+  await start(p).click()
+  await p.getByText('執筆AI（2回目）を実行中').waitFor()
+  await checkWidth(p)
+  await link(p, 'AIエージェント').click()
+  await p.locator('.isActive').waitFor()
+  await p.reload()
+  await p.getByText('執筆AI（2回目）を実行中').waitFor()
+  assert.equal(await p.locator('.stage').count(), 7)
+  assert.match(await p.locator('.stage.returned').innerText(), /差し戻し/)
+  assert.match(await p.locator('.stage.running').innerText(), /再執筆/)
+  assert.equal(
+    await p.locator('.stage.running span svg').evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  await checkWidth(p)
+  api.job.steps = running(6)
+  await p.getByText('校閲AI（2回目）を実行中').waitFor()
+  assert.match(await p.locator('.stage.running').innerText(), /再校閲/)
+  assert.equal(await p.locator('.stage time').first().innerText(), '1.2秒')
+  await link(p, '記事作成に戻る').click()
+  api.job = { status: 'done', steps, article }
+  await p.getByText('下書きが完成しました').waitFor()
+  await checkWidth(p)
+  await link(p, 'AIエージェント').click()
+  await p.locator('.agentGrid').waitFor()
+  assert.equal(await p.locator('.stage.running,.isActive').count(), 0)
+  await link(p, '下書きを開く').click()
+  assert.equal(await p.locator('.editor input').inputValue(), article.title)
+  assert.deepEqual(api.posts, [{ queryId: example.queryId }])
+})
+
+test('通信断は同じIDを再確認。全体エラーなら実行中表示を消して保存しない', async (t) => {
+  const api = { posts: [], job: { status: 'running', steps: running(3) } }
+  const p = await open(t, 390, api)
+  await p.getByText('このテーマで記事を作成').click()
+  await start(p).click()
+  await p.getByText('執筆AIを実行中').waitFor()
+  api.getStatus = 503
+  await p.getByText(/実行状況は未確認/).waitFor()
+  assert.equal(await start(p).count(), 0)
+  assert.equal(await p.locator('.stage.running').count(), 0)
+  await link(p, 'AIエージェント').click()
+  await p.locator('.agentGrid').waitFor()
+  api.getStatus = 200
+  api.job.status = 'error'
+  await button(p, '同じ記事の状況を確認').click()
+  await p.getByText('執筆AIでエラーが発生しました').waitFor()
+  assert.match(await p.locator('.stage.error').innerText(), /執筆/)
+  assert.equal(await p.locator('.stage.running,.isActive').count(), 0)
+  assert.equal(api.posts.length, 1)
+  await link(p, '記事一覧').click()
+  await p.getByText('下書きはまだありません').waitFor()
+  await p.reload()
+  assert.equal(await p.locator('.progressBox').count(), 0)
+})
+
+test('他の記事が処理中なら起動失敗を伝え、手動作成は使える', async (t) => {
+  const api = { posts: [], postStatus: 409 }
+  const p = await open(t, 390, api)
+  await p.getByText('このテーマで記事を作成').click()
+  await start(p).click()
+  await p.getByText(/別の記事を作成中/).waitFor()
+  assert.equal(await p.locator('.stage.running').count(), 0)
+  await button(p, '本文を作成').click()
+  await p.locator('.editor textarea').waitFor()
+  assert.equal(api.posts.length, 1)
+})
+
+test('再校閲の実行完了後も、記事全体がエラーなら下書きの完成と扱わない', async (t) => {
+  const api = { posts: [], job: { status: 'error', steps } }
+  const p = await open(t, 1180, api)
+  await p.getByText('このテーマで記事を作成').click()
+  await start(p).click()
+  await p.getByText('再校閲後にエラーが発生しました').waitFor()
+  assert.equal(await p.locator('.stage.running').count(), 0)
+  assert.equal(await link(p, '下書きを開く').count(), 0)
+  await link(p, '記事一覧').click()
+  await p.getByText('下書きはまだありません').waitFor()
+})

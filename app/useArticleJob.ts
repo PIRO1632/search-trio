@@ -1,0 +1,221 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { agents, review, write } from '../agents'
+import { queries } from '../ads/metrics'
+import type { Draft } from '../seo/compose'
+import type { Step } from '../server/article'
+
+export const offline = location.protocol === 'file:'
+export const retrySteps = [write, review]
+type Progress = Pick<Step, 'name' | 'model' | 'ms'> & { status: Step['status'] | 'error' }
+type Job = {
+  queryId: string
+  id?: string
+  started: number
+  ended?: number
+  status: 'starting' | 'checking' | 'running' | 'done' | 'error' | 'unknown'
+  steps: Progress[]
+  message?: string
+  draftId?: string
+  demo?: boolean
+}
+
+// Only remember the pending request. Neither the server response nor editor fields go here.
+const pendingKey = 'search-trio:pending-article'
+function remember(job?: Job) {
+  try {
+    if (job) {
+      const { id, queryId, started } = job
+      sessionStorage.setItem(pendingKey, JSON.stringify({ id, queryId, started }))
+    } else sessionStorage.removeItem(pendingKey)
+  } catch {
+    // Navigation still works in memory when browser storage is unavailable.
+  }
+}
+
+function restore(): Job | null {
+  if (offline) return null
+  try {
+    const { id, queryId, started } = JSON.parse(sessionStorage.getItem(pendingKey) ?? '{}')
+    if (
+      typeof id === 'string' &&
+      id &&
+      Number.isFinite(started) &&
+      queries.some((q) => q.id === queryId)
+    )
+      return { id, queryId, started, status: 'checking', steps: [] }
+  } catch {
+    // Missing or invalid session.
+  }
+  return null
+}
+
+function validSteps(steps: unknown): steps is Progress[] {
+  return (
+    Array.isArray(steps) &&
+    steps.every(
+      (s) =>
+        s &&
+        typeof s.name === 'string' &&
+        typeof s.model === 'string' &&
+        (s.status === 'running' || s.status === 'done' || s.status === 'error') &&
+        (s.ms == null || (Number.isFinite(s.ms) && s.ms >= 0)),
+    )
+  )
+}
+
+export function useArticleJob(save: (draft: Draft) => void) {
+  const [job, setJob] = useState(restore)
+  const posting = useRef(false)
+  const saveResult = useEffectEvent(save)
+  const busy = !!job && !job.ended
+  const currentId = busy && job.status !== 'unknown' ? job.id : undefined
+  const queryId = job?.queryId
+
+  async function start(queryId: string) {
+    if (busy || posting.current) return
+    const request = { queryId, started: Date.now(), steps: [] }
+    if (offline) {
+      setJob({ ...request, status: 'running', demo: true })
+      return
+    }
+
+    posting.current = true
+    setJob({ ...request, status: 'starting' })
+    try {
+      const response = await fetch('/api/articles', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ queryId }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (response.status === 409) {
+        setJob({
+          ...request,
+          status: 'error',
+          ended: Date.now(),
+          message: '別の記事を作成中です。完了後にお試しください。',
+        })
+        return
+      }
+      if (!response.ok) throw Error()
+      const { id } = await response.json()
+      if (!id || typeof id !== 'string') throw Error()
+      const accepted: Job = { ...request, id, status: 'checking' }
+      remember(accepted)
+      setJob(accepted)
+    } catch {
+      setJob({
+        ...request,
+        status: 'error',
+        ended: Date.now(),
+        message: '受付を確認できません。記事作成サーバーの接続を確認してください。',
+      })
+    } finally {
+      posting.current = false
+    }
+  }
+
+  // One poller in App survives route changes. A lost GET must never trigger a second POST.
+  useEffect(() => {
+    if (!currentId || !queryId) return
+    const controller = new AbortController()
+    let timer: number
+    async function poll(id: string, queryId: string) {
+      try {
+        const res = await fetch('/api/articles/' + encodeURIComponent(id), {
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        })
+        if (controller.signal.aborted) return
+        if (res.status === 404) {
+          remember()
+          setJob(
+            (prev) =>
+              prev && {
+                ...prev,
+                status: 'error',
+                ended: Date.now(),
+                message: '記事の処理が見つかりません。サーバーが再起動された可能性があります。',
+              },
+          )
+          return
+        }
+        if (!res.ok) throw Error()
+        const { status, steps, article } = await res.json()
+        if (controller.signal.aborted) return
+        if (!validSteps(steps)) throw Error()
+        if (status === 'running') {
+          setJob((prev) => prev && { ...prev, status, steps })
+          timer = window.setTimeout(() => poll(id, queryId), 900)
+          return
+        }
+        if (status !== 'done' && status !== 'error') throw Error()
+        const ended = Date.now()
+        let draftId: string | undefined
+        if (status === 'done') {
+          if (
+            typeof article?.title !== 'string' ||
+            !article.title.trim() ||
+            typeof article.body !== 'string' ||
+            !article.body.trim()
+          ) {
+            remember()
+            setJob(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  status: 'error',
+                  steps,
+                  ended,
+                  message: '受け取った原稿にタイトルまたは本文がありません。',
+                },
+            )
+            return
+          }
+          draftId = crypto.randomUUID()
+          saveResult({ id: draftId, queryId, updated: ended, title: article.title, body: article.body })
+        }
+        remember()
+        setJob((prev) => prev && { ...prev, status, steps, ended, draftId })
+      } catch {
+        if (!controller.signal.aborted) setJob((prev) => prev && { ...prev, status: 'unknown' })
+      }
+    }
+    poll(currentId, queryId)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [currentId, queryId])
+
+  // Explicitly requested playback in the standalone file. Never creates a draft or a server job.
+  const playing = busy && job.demo
+  useEffect(() => {
+    if (!playing) return
+    const sequence = [...agents, ...retrySteps]
+    let index = 0
+    function tick() {
+      const steps: Progress[] = sequence
+        .slice(0, index + 1)
+        .map(({ name, model }, i) =>
+          i === index ? { name, model, status: 'running' } : { name, model, status: 'done', ms: 1800 },
+        )
+      const finished = index === sequence.length
+      const ended = finished ? Date.now() : undefined
+      setJob((prev) => prev && { ...prev, steps, status: finished ? 'done' : 'running', ended })
+      index++
+    }
+    tick()
+    const timer = setInterval(tick, 1800)
+    return () => clearInterval(timer)
+  }, [playing])
+
+  return {
+    job,
+    busy,
+    start,
+    check: () => setJob((prev) => prev && { ...prev, status: 'checking' }),
+    clear: () => setJob(null),
+  }
+}
+export type ArticleJob = ReturnType<typeof useArticleJob>

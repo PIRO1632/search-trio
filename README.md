@@ -19,6 +19,8 @@ npm run build
 
 「このテーマで記事を作成」→ 見出しを編集 →「本文を作成」→「プレビュー」。4つの検索語を試せます。下書きは同じブラウザとファイルの場所で再開できます。チームに渡すときはMarkdownで保存してください。ブラウザによってはローカル保存が使えないことがあります。
 
+最新版の「AIエージェント」では、6つのAIの役割と判定条件を一覧できます。「定義を見る」で指示文、出力スキーマ、架空の入出力例を確認できます。単体HTMLの「進行例を再生」は差し戻しを含む模擬表示です。外部通信や記事の生成はしません。
+
 [デモの進め方と3人の分担](DEMO.md) に、Neo4jでの再計算、Macでの原稿の試作、担当ファイルをまとめています。
 
 動作テストは `npx playwright install chromium` のあと `npm test`。既存のGoogle Chromeを使う場合は `TRIO_BROWSER=chrome npm test` を実行できます。
@@ -85,6 +87,8 @@ npm run build
 
 `npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。同時に作れるのは1本です。
 
+テーマを選び「AIで記事を作成」を押すと、検索語のIDだけをサーバーに送り、Nebiusのクレジットを使って別の下書きを作ります。記事画面と「AIエージェント」を行き来しても同じ処理を追跡します。完成後は「下書きを開く」から編集できます。生成時の原稿はNeo4jにも保存します。編集内容と「本文を作成」で組み立てた原稿はブラウザ内だけに保存します。
+
 ```sh
 curl -H 'content-type: application/json' -d '{"queryId":"puncture"}' http://localhost:8787/api/articles
 curl http://localhost:8787/api/articles/<返ってきたid>
@@ -104,7 +108,7 @@ URLを知っている人は誰でも使え、記事を作るたびに Nebius の
 
 [実行順](agents/index.ts) は企画 → 取材 → 構成 → 執筆 → 校閲です。95点未満または重大な指摘がある場合は、執筆と校閲を1回だけやり直します。再び基準に届かなければ、記事を保存する前に止まります。公開は人が判断します。
 
-[各AIの定義](seo/agents/definitions.ts) と [入出力例](seo/agents/example.json) はサーバー用です。週次分析の `analyze` は `{ previous, current }` を別途渡して使います。[接続手順と校閲ルール](docs/plans/hiro.md) を参照してください。`node --experimental-strip-types --test tests/agents.test.mjs` で外部接続なしで確認できます。
+画面は[各AIの定義](seo/agents/definitions.ts) と [入出力例](seo/agents/example.json) を直接参照します。週次分析の `analyze` は `{ previous, current }` を別途渡して使います。[接続手順と校閲ルール](docs/plans/hiro.md) を参照してください。`node --test tests/agents.test.mjs` で外部接続なしで確認できます。
 
 ## 開発の進め方
 

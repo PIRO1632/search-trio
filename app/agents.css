@@ -1,0 +1,332 @@
+.navRunning {
+  position: absolute;
+  top: calc(50% - 12px);
+  left: 15px;
+  width: 10px;
+  height: 10px;
+  background: var(--green);
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.progressBox {
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+.progressHead,
+.progressHead .tools,
+.progressTitle,
+.elapsed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.progressTitle strong,
+.agentCard h2 small {
+  color: var(--violet);
+  background: var(--light);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.elapsed {
+  gap: 5px;
+}
+.progressHead .tools:empty {
+  display: none;
+}
+.progressBox p,
+.agentIntro p {
+  color: var(--sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.progressBox .progressTopic {
+  margin-top: 5px;
+}
+.progressTopic span {
+  font-size: 12px;
+}
+.progressBox .jobError,
+.progressTitle .error {
+  color: #b52542;
+}
+.progressTitle .running {
+  color: var(--violet);
+}
+.progressTitle .done {
+  color: #067761;
+}
+.agentFlow {
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.agentFlow + p {
+  margin-top: 13px;
+}
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 3px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #506078;
+  background: #f5f7fb;
+  line-height: 1.5;
+}
+.stage > span {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  color: var(--sub);
+}
+.stage small {
+  display: block;
+  font-size: 11px;
+}
+.stage time {
+  margin-left: 6px;
+  display: inline-block;
+  white-space: nowrap;
+}
+.flowArrow {
+  position: absolute;
+  left: calc(100% + 5px);
+  color: #98a4bb;
+}
+.stage.running {
+  color: #503ed5;
+  background: var(--light);
+  border-color: #a198ff;
+}
+.stage.running > span {
+  background: var(--violet);
+  color: white;
+}
+.stage.running small,
+.stage.done small,
+.stage.error small,
+.stage.returned small {
+  color: inherit;
+}
+.stage.done {
+  color: #066f5b;
+  background: #e9faf4;
+}
+.stage.error {
+  color: #b52542;
+  background: #ffedf0;
+}
+.stage.returned,
+.stage.unknown {
+  color: #945100;
+  background: #fff4e3;
+}
+.stage:not(.running) > span {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage.running > span svg {
+    animation: agentSpin 1.5s linear infinite;
+  }
+}
+@keyframes agentSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.agentIntro {
+  margin: 26px 0 16px;
+}
+.agentIntro h2 {
+  margin-bottom: 5px;
+}
+.agentGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.agentCard {
+  display: flex;
+  flex-direction: column;
+  padding: 21px 22px 16px;
+}
+.agentCard.isActive {
+  border-color: #a198ff;
+  box-shadow: 0 3px 12px #5948e916;
+}
+.agentCard .row,
+.agentCard h2 {
+  flex-wrap: wrap;
+}
+.agentCard .link {
+  min-height: 36px;
+  gap: 3px;
+}
+.agentIcon {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 11px;
+}
+.agentCard > p {
+  margin: 14px 0;
+  font-weight: 550;
+}
+.agentCard dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: #43516a;
+  padding-bottom: 16px;
+}
+.agentCard dt {
+  color: var(--sub);
+  font-weight: 550;
+}
+.agentModel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.definition {
+  width: min(92%, 730px);
+  max-width: none;
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
+}
+.definition .segments {
+  margin: 18px 0 12px;
+}
+.definition pre {
+  padding: 16px;
+  margin: 10px 0 0;
+  border-radius: 10px;
+  background: #f5f7fb;
+  font:
+    13px/1.85 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  max-height: 55dvh;
+  overflow: auto;
+}
+@media (max-width: 1070px) {
+  .agentGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .agentFlow {
+    gap: 15px;
+  }
+  .flowArrow {
+    left: 100%;
+  }
+  .stage {
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
+  }
+}
+@media (max-width: 750px) {
+  .agentFlow {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .flowArrow {
+    display: none;
+  }
+  .stage time {
+    display: block;
+    margin-left: 0;
+  }
+  .stage:nth-child(6) {
+    grid-column: 4;
+  }
+  .stage:nth-child(n + 6) {
+    border-style: dashed;
+    border-color: currentColor;
+  }
+}
+@media (max-width: 650px) {
+  .agentGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .progressBox,
+  .agentCard,
+  .definition section {
+    padding: 16px;
+  }
+  .progressHead .tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .progressTitle {
+    gap: 7px;
+  }
+  .agentIntro {
+    margin: 20px 0 12px;
+  }
+  .agentCard .link {
+    font-size: 12px;
+  }
+  .definition .segments {
+    width: 100%;
+  }
+  .definition .segments button {
+    flex: auto;
+    padding: 8px 2px;
+    font-size: 12px;
+  }
+  .definition pre {
+    padding: 12px;
+  }
+  .stage {
+    font-size: 13px;
+    padding: 7px 0;
+  }
+  .stage small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 520px) {
+  .navRunning {
+    left: calc(50% + 3px);
+    top: 5px;
+  }
+}
+@media (max-width: 360px) {
+  .progressBox {
+    padding: 13px 10px;
+  }
+  .agentFlow {
+    gap: 3px;
+  }
+  .stage {
+    font-size: 12px;
+  }
+  .progressHead .tools {
+    gap: 6px;
+  }
+}
