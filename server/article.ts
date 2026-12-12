@@ -18,6 +18,7 @@ export type Evidence = {
 }
 export type Section = { heading: string; text: string; sources: string[] }
 export type Step = {
+  agent: string
   name: string
   model: string
   status: 'running' | 'done'
@@ -45,7 +46,8 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
   const steps: Step[] = []
   const outputs: Record<string, unknown> = {}
   for (const agent of agents) {
-    const step: Step = { name: agent.name, model: agent.model, status: 'running' }
+    const name = agent.label ?? agent.name
+    const step: Step = { agent: agent.name, name, model: agent.model, status: 'running' }
     steps.push(step)
     onProgress(steps)
     const started = Date.now()
