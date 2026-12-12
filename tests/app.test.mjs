@@ -225,7 +225,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     calls.push([request.method(), pathname, request.postDataJSON()])
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
-  const button = page.getByRole('button', { name: 'AIで記事を1本作る' })
+  const button = page.getByRole('button', { name: '記事を投稿' })
   const working = page.getByText('エージェント「write」が作業中')
 
   await page.goto('http://localhost/#plan/puncture')
@@ -288,6 +288,151 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   await page.getByRole('button', { name: '本文を作成' }).click()
   await page.locator('.editor textarea').waitFor()
   assert.equal(await page.locator('.grounds').count(), 0)
+})
+
+test('posting follows the chosen mode and stops on sections without grounds', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
+  t.after(() => page.close())
+  page.setDefaultTimeout(4500)
+  const html = await readFile(new URL(url), 'utf8')
+  const section = { heading: '料金', text: '本文', sources: ['F3'] }
+  const evidence = [{ facts: [{ id: 'F3', text: '出張料' }], voice: { id: 'V1', text: '声' } }]
+  const doneWith = (...sections) => ({
+    status: 'done',
+    steps: [],
+    article: { title: 'AIの題名', body: '## 料金\n\n本文', sections },
+    evidence,
+  })
+  let job
+  let posts = 0
+  await page.route('http://localhost/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
+    if (route.request().method() !== 'POST') return route.fulfill({ json: job })
+    posts++
+    return route.fulfill({ status: 202, json: { id: 'a1' } })
+  })
+  const button = page.getByRole('button', { name: '記事を投稿' })
+  const confirm = page.getByRole('radio', { name: '確認モード' })
+  const auto = page.getByRole('radio', { name: '自動モード' })
+  const posting = page.locator('.posting')
+  const post = posting.getByRole('button', { name: '投稿する', exact: true })
+  const body = page.locator('.editor textarea')
+  const stages = page.locator('.progress li')
+  const seesPosted = async () => {
+    await posting.getByText('投稿済み（デモ）', { exact: true }).waitFor()
+    assert.match(await posting.innerText(), /本番ではここでブログに公開します/)
+    assert.equal(await posting.getByRole('button').count(), 0)
+  }
+
+  await page.goto('http://localhost/#plan/puncture')
+  await button.waitFor()
+  assert.ok(await confirm.isChecked())
+  job = {
+    status: 'running',
+    steps: [
+      { name: 'outline', status: 'done' },
+      { name: 'write', status: 'running' },
+    ],
+  }
+  await button.click()
+  await page.locator('.progress .running').waitFor()
+  assert.deepEqual(await stages.allInnerTexts(), [
+    '根拠を集める',
+    'outline',
+    'write',
+    '人の確認',
+    '投稿（デモ）',
+  ])
+  assert.ok(await auto.isDisabled())
+  job = doneWith(section)
+  await page.waitForURL(/#edit\//)
+  await posting.getByText('まだ投稿していません').waitFor()
+  await post.click()
+  await seesPosted()
+
+  await body.fill('投稿後に直した本文')
+  await posting.getByText('投稿済み（デモ）・投稿後に変更あり').waitFor()
+  await page.reload()
+  assert.equal(await body.inputValue(), '投稿後に直した本文')
+  await page.goto('http://localhost/#drafts')
+  await page.locator('.draft').getByText('投稿後に変更あり').waitFor()
+  await page.locator('.draft a').first().click()
+  await posting.getByRole('button', { name: 'もう一度投稿する' }).click()
+  await seesPosted()
+
+  await page.goto('http://localhost/#plan/tires')
+  await confirm.focus()
+  await page.keyboard.press('ArrowDown')
+  assert.ok(await auto.isChecked())
+  await page.keyboard.press('Enter')
+  assert.equal(new URL(page.url()).hash, '#plan/tires')
+  await page.reload()
+  await button.waitFor()
+  assert.ok(await auto.isChecked())
+  assert.equal(posts, 1)
+  await button.click()
+  await page.waitForURL(/#edit\//)
+  await seesPosted()
+
+  for (const sections of [[section, { ...section, sources: [] }], [{ ...section, sources: ['F99'] }]]) {
+    job = doneWith(...sections)
+    await page.goto('http://localhost/#plan/brakes')
+    await button.click()
+    await page.waitForURL(/#edit\//)
+    await posting.getByText('根拠の記録がない段落があるため').waitFor()
+    assert.doesNotMatch(await posting.innerText(), /投稿済み/)
+  }
+  await post.click()
+  await seesPosted()
+
+  job = { status: 'error', steps: [], error: '記事を作れませんでした。' }
+  await page.goto('http://localhost/#plan/brakes')
+  await button.click()
+  await page.getByText('記事を作れませんでした。').waitFor()
+  assert.ok(await auto.isEnabled())
+  await page.goto('http://localhost/#drafts')
+  assert.equal(await page.locator('.draft').count(), 4)
+  assert.equal(await page.getByText('投稿済み（デモ）').count(), 3)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+})
+test('drafts saved before posting existed still open, edit and post', async (t) => {
+  const p = await open(t)
+  await p.evaluate(() =>
+    localStorage.setItem(
+      'search-trio:v1:old',
+      JSON.stringify({
+        id: 'old',
+        queryId: 'puncture',
+        updated: 1,
+        title: '前の記事',
+        body: '前の本文',
+      }),
+    ),
+  )
+  await p.goto(url + '#drafts')
+  await p.reload()
+  assert.match(await p.locator('.draft').innerText(), /前の記事\s+下書き/)
+  await p.locator('.draft a').first().click()
+  await p.locator('.editor textarea').fill('直した本文')
+  await p.getByText('まだ投稿していません').waitFor()
+  await p.getByRole('button', { name: '投稿する', exact: true }).click()
+  await p.locator('.posting').getByText('投稿済み（デモ）', { exact: true }).waitFor()
+})
+test('the mode can be chosen when the browser blocks storage', async (t) => {
+  const p = await open(t)
+  await p.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw Error('Blocked')
+      },
+    }),
+  )
+  await p.goto(url + '#plan/puncture')
+  await p.reload()
+  const auto = p.getByRole('radio', { name: '自動モード' })
+  await auto.check()
+  assert.ok(await auto.isChecked())
 })
 
 test('facts lead to the sections written from them', async (t) => {

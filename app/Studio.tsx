@@ -13,7 +13,20 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, planFor, markdown, download, type Draft, type Ground } from '../seo/compose'
+import {
+  changedSincePost,
+  compose,
+  download,
+  fullyGrounded,
+  markdown,
+  planFor,
+  postOf,
+  readMode,
+  writeMode,
+  type Draft,
+  type Ground,
+  type Mode,
+} from '../seo/compose'
 import { writeArticle } from './article'
 import type { Job } from './article'
 import { Evidence } from './Dashboard'
@@ -149,7 +162,20 @@ export function Planner({ item, save }: { item: Query; save: Save }) {
     </>
   )
 }
+const modes: { key: Mode; label: string; text: string }[] = [
+  {
+    key: 'confirm',
+    label: '確認モード',
+    text: 'AIが書いたら編集画面で止まります。読んでから投稿します。',
+  },
+  {
+    key: 'auto',
+    label: '自動モード',
+    text: 'AIが書いたら、そのまま投稿します。根拠のない段落があれば止まります。',
+  },
+]
 function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
+  const [mode, setMode] = useState(readMode)
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<Job>()
   const [seconds, setSeconds] = useState(0)
@@ -174,7 +200,9 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
     setError('')
     try {
       const written = await writeArticle(queryId, setJob)
-      const draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
+      const draft: Draft = { id: crypto.randomUUID(), queryId, updated: Date.now(), ...written }
+      if (mode === 'auto')
+        draft.post = fullyGrounded(written.grounds) ? postOf(written) : { status: 'held' }
       save(draft)
       // 別の画面へ移った人の操作を、編集画面への移動で中断させない
       if (shown.current) location.hash = 'edit/' + draft.id
@@ -184,16 +212,51 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
       setBusy(false)
     }
   }
-  const step = job?.steps.find((s) => s.status === 'running')?.name
+  const steps = job?.steps ?? []
+  const step = steps.find((s) => s.status === 'running')?.name
   return (
     <>
+      <fieldset disabled={busy}>
+        <legend>AIが書いた記事の投稿方法</legend>
+        <div className="radios modes">
+          {modes.map(({ key, label, text }) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name="mode"
+                // フォームに属すると、ここで Enter を押したときに「本文を作成」が動いてしまう
+                form=""
+                checked={mode === key}
+                onChange={() => {
+                  setMode(key)
+                  writeMode(key)
+                }}
+              />
+              <span>
+                {label}
+                <small>{text}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <button type="button" className="secondary wide" disabled={busy} onClick={start}>
         <Sparkles size={17} />
-        AIで記事を1本作る
+        記事を投稿
       </button>
       <p className="foot">
-        AIが検索語と店舗の情報から新しく書きます。この画面で編集したタイトルや見出しなどは使いません。
+        AIが検索語と店舗の情報から新しく書きます。この画面で編集したタイトルや見出しなどは使いません。投稿はデモで、実際のブログには公開しません。
       </p>
+      {busy && (
+        <ol className="progress" aria-label="進み具合">
+          <Stage name="根拠を集める" status={steps.length ? 'done' : job?.status} />
+          {steps.map((s, i) => (
+            <Stage key={i} name={s.name} status={s.status} />
+          ))}
+          {mode === 'confirm' && <Stage name="人の確認" />}
+          <Stage name="投稿（デモ）" />
+        </ol>
+      )}
       <div aria-live="polite">
         {busy && (
           <p className="foot">
@@ -201,7 +264,9 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
               ? '順番待ちです'
               : step
                 ? `エージェント「${step}」が作業中`
-                : '記事の材料を集めています'}
+                : steps.length
+                  ? '次の工程に進んでいます'
+                  : '記事の材料を集めています'}
             {/* 1秒ごとの読み上げを避ける */}
             <span aria-hidden="true">（{seconds}秒）</span>
             <br />
@@ -219,6 +284,42 @@ function AiArticle({ queryId, save }: { queryId: string; save: Save }) {
     </>
   )
 }
+function Stage({ name, status }: { name: string; status?: string }) {
+  return (
+    <li className={status} aria-current={status === 'running' ? 'step' : undefined}>
+      {status === 'done' && <Check size={14} aria-label="完了" />}
+      {name}
+    </li>
+  )
+}
+function Posting({ draft, save }: { draft: Draft; save: Save }) {
+  const { post } = draft
+  const changed = changedSincePost(draft)
+  return (
+    <div className="intent posting">
+      <div className="row">
+        <div role="status">
+          <b>{post?.status === 'posted' ? postedLabel(draft) : 'まだ投稿していません'}</b>
+          <p>
+            {post?.status === 'posted'
+              ? new Date(post.at).toLocaleString('ja-JP') +
+                (changed ? ' に投稿した内容と、今の下書きが違います。' : ' に投稿しました。')
+              : post?.status === 'held'
+                ? '根拠の記録がない段落があるため、自動モードでの投稿を止めました。「段落ごとの根拠」を見て内容を確かめてから投稿してください。'
+                : '内容を確かめてから投稿してください。'}
+          </p>
+        </div>
+        {(post?.status !== 'posted' || changed) && (
+          <button className="primary" onClick={() => save({ ...draft, post: postOf(draft) })}>
+            {changed ? 'もう一度投稿する' : '投稿する'}
+          </button>
+        )}
+      </div>
+      <small>デモのため、実際には公開しません。本番ではここでブログに公開します。</small>
+    </div>
+  )
+}
+const postedLabel = (d: Draft) => '投稿済み（デモ）' + (changedSincePost(d) ? '・投稿後に変更あり' : '')
 export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; persisted: boolean }) {
   const [preview, toggle] = useState(false)
   const [message, say] = useState('')
@@ -246,6 +347,7 @@ export function Editor({ draft, save, persisted }: { draft: Draft; save: Save; p
       </div>
       <div className="studio">
         <section className="box form editor">
+          <Posting draft={draft} save={save} />
           <div className="row">
             <div className="segments">
               <button onClick={() => toggle(false)} aria-pressed={!preview}>
@@ -377,7 +479,8 @@ export function Drafts({ drafts, save }: { drafts: Draft[]; save: Save }) {
                 <a href={'#edit/' + d.id}>
                   <h3>{d.title || '無題の記事'}</h3>
                   <small>
-                    下書き　{fmtLength(d)}　{new Date(d.updated).toLocaleString('ja-JP')}
+                    {d.post?.status === 'posted' ? postedLabel(d) : '下書き'}　{fmtLength(d)}　
+                    {new Date(d.updated).toLocaleString('ja-JP')}
                   </small>
                 </a>
                 {remove === d.id ? (
