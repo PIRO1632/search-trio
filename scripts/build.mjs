@@ -18,7 +18,7 @@ const js = get('.js').replace(/<\/script/gi, '<\\/script')
 const css = get('.css')
 const license = (
   await Promise.all(
-    ['react', 'react-dom', 'scheduler', 'lucide-react'].map((dep) =>
+    ['react', 'react-dom', 'scheduler', 'lucide-react', 'csv-parse'].map((dep) =>
       readFile('node_modules/' + dep + '/LICENSE', 'utf8'),
     ),
   )
@@ -30,4 +30,10 @@ const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <script>${js}</script><!-- ${license.replaceAll('--', '—')} --></body></html>`
 await mkdir('dist', { recursive: true })
 await writeFile('dist/index.html', html)
+// Standalone entry point for sharing the agent overview without a server.
+await writeFile(
+  'dist/agents.html',
+  html.replace('<body>', `<body><script>if(!location.hash)location.replace('#agents')</script>`),
+)
 console.log(resolve('dist/index.html'))
+console.log(resolve('dist/agents.html'))

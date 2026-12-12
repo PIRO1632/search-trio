@@ -1,0 +1,750 @@
+.navRunning {
+  position: absolute;
+  top: calc(50% - 12px);
+  left: 15px;
+  width: 10px;
+  height: 10px;
+  background: var(--green);
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.progressBox {
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+.progressHead,
+.progressHead .tools,
+.progressTitle,
+.elapsed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.progressTitle strong {
+  color: var(--violet);
+  background: var(--light);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.elapsed {
+  gap: 5px;
+}
+.progressHead .tools:empty {
+  display: none;
+}
+.progressBox p {
+  color: var(--sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.progressBox .progressTopic {
+  margin-top: 5px;
+}
+.progressTopic span {
+  font-size: 12px;
+}
+.progressBox .jobError,
+.progressTitle .error {
+  color: #b52542;
+}
+.progressTitle .running {
+  color: var(--violet);
+}
+.progressTitle .done {
+  color: #067761;
+}
+.agentFlow {
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.agentFlow + p {
+  margin-top: 13px;
+}
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 3px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #506078;
+  background: #f5f7fb;
+  line-height: 1.5;
+}
+.stage > span {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  color: var(--sub);
+}
+.stage small {
+  display: block;
+  font-size: 11px;
+}
+.stage time {
+  margin-left: 6px;
+  display: inline-block;
+  white-space: nowrap;
+}
+.flowArrow {
+  position: absolute;
+  left: 100%;
+  color: #98a4bb;
+}
+.stage.running {
+  color: #503ed5;
+  background: var(--light);
+  border-color: #a198ff;
+}
+.stage.running > span {
+  background: var(--violet);
+  color: white;
+}
+.stage.running small,
+.stage.done small,
+.stage.error small,
+.stage.returned small {
+  color: inherit;
+}
+.stage.done {
+  color: #066f5b;
+  background: #e9faf4;
+}
+.stage.error {
+  color: #b52542;
+  background: #ffedf0;
+}
+.stage.returned,
+.stage.unknown {
+  color: #945100;
+  background: #fff4e3;
+}
+.stage:not(.running) > span {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage.running > span svg {
+    animation: agentSpin 1.5s linear infinite;
+  }
+}
+@keyframes agentSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.agentIcon {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 11px;
+}
+.agentCard dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: #43516a;
+  padding-bottom: 16px;
+}
+.agentCard dt {
+  color: var(--sub);
+  font-weight: 550;
+}
+.agentModel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--sub);
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+.definition {
+  width: min(92%, 730px);
+  max-width: none;
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
+}
+.definition .segments {
+  margin: 18px 0 12px;
+}
+.definition pre {
+  padding: 16px;
+  margin: 10px 0 0;
+  border-radius: 10px;
+  background: #f5f7fb;
+  font:
+    13px/1.85 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  max-height: 55dvh;
+  overflow: auto;
+}
+@media (max-width: 650px) {
+  .progressBox,
+  .definition section {
+    padding: 16px;
+  }
+  .progressHead .tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .progressTitle {
+    gap: 7px;
+  }
+
+  .definition .segments {
+    width: 100%;
+  }
+  .definition .segments button {
+    flex: auto;
+    padding: 8px 2px;
+    font-size: 12px;
+  }
+  .definition pre {
+    padding: 12px;
+  }
+  .stage {
+    font-size: 13px;
+    padding: 7px 0;
+  }
+  .stage small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 620px) {
+  .navRunning {
+    left: calc(50% + 3px);
+    top: 5px;
+  }
+}
+@media (max-width: 360px) {
+  .progressBox {
+    padding: 13px 10px;
+  }
+  .agentFlow {
+    gap: 3px;
+  }
+  .stage {
+    font-size: 12px;
+  }
+  .progressHead .tools {
+    gap: 6px;
+  }
+}
+.agentPage {
+  padding-bottom: 30px;
+}
+.agentPage .row {
+  flex-wrap: wrap;
+}
+.agentPage .titleRow p,
+.weekPanel p {
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 5px;
+}
+.topicPicker,
+.topicPicker label,
+.sourceState,
+.agentName,
+.agentState,
+.humanStep,
+.loopBack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topicPicker label {
+  font-weight: 600;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.topicPicker select {
+  max-width: 100%;
+  background: white;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  font-weight: 500;
+}
+.sourceHeading,
+.agentSection {
+  margin: 22px 0 10px;
+}
+.sourceTiles,
+.connector {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.sourceTile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 6px 12px;
+  padding: 15px 17px;
+  text-align: left;
+  border-radius: 13px;
+}
+.sourceTile:disabled {
+  opacity: 0.84;
+}
+.sourceTile > svg {
+  margin-top: 2px;
+  color: var(--accent);
+}
+.sourceTile.rakko {
+  --accent: #0a886d;
+}
+.sourceTile.gsc {
+  --accent: #216dc4;
+}
+.sourceTile.meta {
+  --accent: #475ad1;
+}
+.sourceTile.googleAds {
+  --accent: #ba6906;
+}
+.sourceTile small {
+  display: block;
+}
+.sourceTile:not(:disabled):hover {
+  border-color: #bcb6fc;
+  box-shadow: 0 3px 12px #5948e912;
+}
+.sourceState {
+  grid-column: 2;
+  gap: 5px;
+  color: var(--violet);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sourceState.ready {
+  color: #067761;
+}
+.connector {
+  position: relative;
+  height: 32px;
+}
+.connector::before,
+.connector::after,
+.connector i {
+  content: '';
+  background: #b8b2ed;
+}
+.connector::before {
+  position: absolute;
+  height: 1px;
+  top: 50%;
+  left: calc(12.5% - 4.5px);
+  right: calc(12.5% - 4.5px);
+}
+.connector::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 50%;
+  width: 1px;
+}
+.connector i {
+  width: 1px;
+  height: 50%;
+  justify-self: center;
+}
+.agentDetails,
+.agentColumns {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(228px, 1.05fr) minmax(0, 1.5fr) minmax(0, 1.35fr) 90px 18px;
+  gap: 20px;
+  align-items: center;
+  padding: 13px 20px;
+  text-align: left;
+  line-height: 1.65;
+}
+.agentDetails {
+  border-radius: 14px;
+  position: relative;
+  font-size: 13px;
+}
+.productionList .agentDetails {
+  border-radius: 0;
+  border-top: 1px solid #ebedf4;
+}
+.productionList .agentCard:last-child .agentDetails {
+  border-radius: 0 0 16px 16px;
+}
+.agentColumns {
+  font-size: 12px;
+  padding-block: 10px;
+  background: #fafbfe;
+  color: var(--sub);
+  border-radius: 16px 16px 0 0;
+}
+.agentName {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+.agentExample,
+.definitionArrow {
+  color: var(--sub);
+}
+.agentIcon {
+  flex-shrink: 0;
+}
+.agentState {
+  gap: 5px;
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 600;
+}
+.agentDetails:hover {
+  background: #f8f8ff;
+}
+.agentDetails:hover .definitionArrow {
+  color: var(--violet);
+}
+.agentState[data-state='完了'],
+.agentState[data-state='比較済み'] {
+  color: #067761;
+}
+.agentState[data-state='エラー'] {
+  color: #b52542;
+}
+.agentState[data-state='差し戻し'],
+.agentState[data-state='未確認'] {
+  color: #945100;
+}
+.agentCard.manager .agentDetails {
+  background: linear-gradient(105deg, #eeebff, #f6f6ff);
+  border: 1px solid #cbc6ff;
+  border-radius: 17px 17px 0 0;
+  padding-block: 17px;
+}
+.manager .agentName,
+.manager .agentExample {
+  color: #4636b9;
+}
+.manager .agentName {
+  font-size: 16px;
+}
+.manager .agentIcon {
+  background: #5948e9 !important;
+  color: white !important;
+}
+.manager .agentDetails:hover {
+  background: #e9e7ff;
+}
+.manager + .progressBox {
+  border-top: none;
+  border-radius: 0 0 17px 17px;
+  padding: 15px 20px;
+}
+.agentPage .progressTopic {
+  display: none;
+}
+.agentPage .progressHead h2 {
+  font-size: 15px;
+}
+.agentPage .agentFlow {
+  margin-top: 10px;
+}
+.agentCard.isActive .agentDetails {
+  background: #f1efff;
+  box-shadow: inset 4px 0 var(--violet);
+}
+.isActive .agentState,
+.isActive .agentName {
+  color: #513dd5;
+}
+.humanStep {
+  background: #e7f7f2;
+  color: #126650;
+  margin-top: 12px;
+  border: 1px solid #cdebe2;
+  border-radius: 13px;
+  padding: 13px 19px;
+  flex-wrap: wrap;
+}
+.humanStep span {
+  font-size: 13px;
+}
+.weekPanel {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.weekPanel p {
+  margin: 0;
+}
+.feedback {
+  background: #edf8f6;
+  color: #066f5b;
+  padding: 14px 16px;
+  border-radius: 9px;
+  margin: 10px 0;
+}
+.feedback p {
+  color: #285e59;
+  margin-top: 4px;
+}
+.loopBack {
+  font-size: 13px;
+  color: #5642c0;
+  justify-content: center;
+  margin: 14px auto;
+}
+.sourceDialog textarea {
+  margin: 12px 0 0;
+  padding: 12px;
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid #c7cfde;
+  line-height: 1.8;
+  font-size: 13px;
+}
+.sourceDialog .row,
+.weekPanel .row {
+  flex-wrap: wrap;
+}
+.fileRow,
+.importActions,
+.sourceDialog details {
+  margin-top: 18px;
+}
+.sourceDialog summary {
+  cursor: pointer;
+  color: var(--violet);
+  font-size: 13px;
+}
+.sourceDialog input {
+  max-width: 100%;
+}
+.sourceDialog .removeSource,
+.agentPage [role='alert'] {
+  color: #b52542;
+}
+.importActions .primary {
+  margin-left: auto;
+}
+.stage.retry {
+  border-style: dashed;
+  border-color: currentColor;
+}
+.stage {
+  gap: 6px;
+}
+.stage time {
+  margin-left: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .isActive .agentState svg {
+    animation: agentSpin 1.3s linear infinite;
+  }
+  .isActive .agentIcon,
+  .navRunning {
+    animation: agentPulse 1.75s ease-in-out infinite;
+  }
+}
+@keyframes agentPulse {
+  50% {
+    box-shadow: 0 0 0 5px #6d5be51f;
+  }
+}
+@media (max-width: 1180px) {
+  .stage {
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
+  }
+  .agentDetails,
+  .agentColumns {
+    gap: 12px;
+    padding-inline: 14px;
+    grid-template-columns: 208px 1.4fr 1.25fr 76px 16px;
+  }
+  .sourceTile {
+    gap: 5px 8px;
+    padding: 12px;
+  }
+  .sourceTile b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 960px) {
+  .sourceTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .connector {
+    height: 16px;
+  }
+  .connector i,
+  .connector::before,
+  .agentColumns,
+  .agentExample {
+    display: none;
+  }
+  .connector::after {
+    top: 0;
+    height: 100%;
+  }
+  .agentDetails {
+    grid-template-columns: 210px 1fr 76px 16px;
+  }
+  .productionList .agentCard:first-of-type .agentDetails {
+    border-top: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .agentFlow {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .flowArrow {
+    display: none;
+  }
+  .stage time {
+    display: block;
+    margin: 0;
+  }
+}
+@media (max-width: 720px) {
+  .agentDetails {
+    grid-template-columns: 1fr auto 14px;
+    gap: 7px;
+    padding: 13px 14px;
+  }
+  .agentRole {
+    grid-area: 2/1/3/4;
+    font-size: 13px;
+    color: #4a5971;
+  }
+  .agentCard.manager .agentDetails {
+    padding-block: 13px;
+  }
+  .manager + .progressBox,
+  .weekPanel {
+    padding: 13px;
+  }
+  .agentState {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .agentIcon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .agentIcon svg {
+    width: 18px;
+  }
+  .agentName,
+  .manager .agentName {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .agentPage .row {
+    gap: 6px;
+  }
+  .sourceTile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 10px;
+  }
+  .sourceTile .sourceState {
+    margin-top: auto;
+  }
+  .sourceTile small {
+    font-size: 11px;
+  }
+  .sourceState {
+    font-size: 11px;
+  }
+  .sourceHeading,
+  .agentSection {
+    margin-top: 18px;
+  }
+  .humanStep {
+    gap: 6px;
+    padding: 13px;
+  }
+  .loopBack {
+    font-size: 12px;
+  }
+  .agentCard dl {
+    gap: 5px 10px;
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+}
+@media (max-width: 375px) {
+  .agentName,
+  .manager .agentName {
+    font-size: 13px;
+  }
+  .agentDetails {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .sourceTile b {
+    font-size: 12px;
+  }
+  .agentFlow {
+    gap: 3px;
+  }
+}
+.stage.hold,
+.agentState[data-state='保存保留'] {
+  color: #992f48;
+  background: #fff2f5;
+}
+.reviewScore {
+  display: block;
+  font-size: 12px;
+}
+.modeChoice {
+  border: 0;
+  min-width: 0;
+  padding: 0 0 14px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.modeChoice legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0;
+}
+.modeChoice input {
+  margin: 4px 0 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.modeChoice .modes label {
+  gap: 8px;
+  font-size: 13px;
+}
+.modeChoice .modes {
+  gap: 10px;
+}
+.topicIntent {
+  margin-bottom: 16px;
+}

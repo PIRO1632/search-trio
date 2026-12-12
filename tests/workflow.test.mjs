@@ -20,13 +20,15 @@ const site = {
 const makeArticle =
   (score = 98, sources = ['F3']) =>
   async (query, onProgress) => {
-    const steps = ['plan', 'interview', 'outline', 'write', 'review'].map((name) => ({
-      agent: name,
-      name,
-      model: 'fixture',
-      status: 'done',
-      output: { score, blockers: [] },
-    }))
+    const steps = ['manager', 'plan', 'interview', 'outline', 'write', 'seo', 'geo', 'review'].map(
+      (name) => ({
+        agent: name,
+        name,
+        model: 'fixture',
+        status: 'done',
+        output: { score, critical: false, issues: [] },
+      }),
+    )
     onProgress(steps)
     return {
       article: {
@@ -124,6 +126,15 @@ test('autonomous runs deduplicate supplied reports and enforce site limits and g
   await workflow.tick()
   assert.equal(workflow.view().runs[0].status, 'blocked')
   assert.match(workflow.view().runs[0].error, /上限/)
+
+  const malformed = createWorkflow(configFor(t, { mode: 'autonomous' }), async (...args) => {
+    const made = await makeArticle()(...args)
+    made.steps.at(-1).output = { score: 98, blockers: [] }
+    return made
+  })
+  malformed.submit(manual('malformed-review'))
+  await malformed.tick()
+  assert.equal(malformed.view().runs[0].status, 'blocked')
 
   const noSources = createWorkflow(configFor(t, { mode: 'autonomous' }), makeArticle(98, []))
   noSources.submit(manual('no-sources'))

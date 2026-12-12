@@ -4,6 +4,9 @@ import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express'
+import { analyze } from '../agents/index.ts'
+import { readAnalysis, readSignals, weeklyInput, type Signals } from '../ads/signals.ts'
+import { runAgent } from './nebius.ts'
 import { createArticle } from './article.ts'
 import { neo4jFacts } from './facts.ts'
 import type { FactStore } from './facts.ts'
@@ -16,13 +19,12 @@ import { workflowRoutes } from './workflow-routes.ts'
 import type { WorkflowConfig } from './workflow-input.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const queryIds = new Set(
-  (
-    JSON.parse(readFileSync(new URL('../graph/results.json', import.meta.url), 'utf8')) as {
-      id: string
-    }[]
-  ).map((row) => row.id),
-)
+const topics = JSON.parse(readFileSync(new URL('../graph/results.json', import.meta.url), 'utf8')) as {
+  id: string
+  page: string
+}[]
+const pages = new Map(topics.map((topic) => [topic.id, topic.page]))
+type Analyze = (metrics: ReturnType<typeof weeklyInput>) => Promise<unknown>
 
 const factId = /^F[1-9]\d{0,3}$/
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -66,14 +68,23 @@ export function createApp(
   store: JobStore,
   facts: FactStore,
   publishing?: { config: WorkflowConfig; token?: string },
+  compare: Analyze = (metrics) => runAgent(analyze, metrics),
 ) {
   const queue = createQueue(create, store)
 
   async function start(req: Request, res: Response) {
     const queryId = req.body?.queryId
-    if (!queryIds.has(queryId)) return void res.status(400).json({ error: '検索語が見つかりません。' })
+    if (!pages.has(queryId)) return void res.status(400).json({ error: '検索語が見つかりません。' })
+    let sources: Signals | undefined
+    if (req.body.sources !== undefined) {
+      try {
+        sources = readSignals(req.body.sources)
+      } catch {
+        return void res.status(400).json({ error: '情報源の入力を確認してください。' })
+      }
+    }
     try {
-      const id = await queue.add(queryId)
+      const id = await queue.add(queryId, sources)
       if (id) res.status(202).json({ id })
       else res.status(429).json({ error: '順番待ちがいっぱいです。少し待ってからお試しください。' })
     } catch (error) {
@@ -83,11 +94,34 @@ export function createApp(
   }
 
   const workflow = publishing && createWorkflow(publishing.config, create)
+  let analyzing = false
+  async function analyzeWeek(req: Request, res: Response) {
+    const queryId = req.body?.queryId
+    const page = pages.get(queryId)
+    if (!page) return void res.status(400).json({ error: '検索語が見つかりません。' })
+    let metrics: ReturnType<typeof weeklyInput>
+    try {
+      metrics = weeklyInput(queryId, page, readSignals({ gsc: req.body.gsc }))
+    } catch {
+      return void res.status(400).json({ error: '前週と今週の検索実績を確認してください。' })
+    }
+    if (analyzing) return void res.status(429).json({ error: '別の分析を実行中です。' })
+    analyzing = true
+    try {
+      res.json(readAnalysis(await compare(metrics)))
+    } catch {
+      res.status(503).json({ error: '分析に失敗しました。時間をおいてお試しください。' })
+    } finally {
+      analyzing = false
+    }
+  }
+
   const app = express()
   app.disable('x-powered-by')
   app.get('/', (_req, res) => page(res, 'dist/index.html'))
   app.get('/check', (_req, res) => page(res, 'server/check.html'))
   app.post('/api/articles', sameOriginJson, express.json({ limit: 10_000 }), start)
+  app.post('/api/analysis', sameOriginJson, express.json({ limit: 2000 }), analyzeWeek)
   app.get('/api/articles/:id', async (req, res, next) => {
     // 公開中は誰でも呼べるため、id の形でないものは Neo4j に問い合わせない
     const job = uuid.test(req.params.id) && (await queue.find(req.params.id))
@@ -131,7 +165,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const serverId = process.env.JOB_SERVER_ID || `${hostname()}:${port}`
   const config = loadWorkflowConfig(
     process.env.SEARCH_TRIO_WORKFLOW_CONFIG || root + 'examples/workflow-config.json',
-    queryIds,
+    new Set(pages.keys()),
   )
   const token = process.env.SEARCH_TRIO_WORKFLOW_TOKEN || undefined
   // テスト用CMSだけなら外部に影響しない。本物のCMSにつなぐと、URLを知る人が誰でも公開できてしまう
