@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
+import express from 'express'
+import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express'
 import { createArticle } from './article.ts'
 import type { Article, Evidence, Step } from './article.ts'
 
@@ -15,7 +15,7 @@ type Job = {
   error?: string
 }
 
-const bodyLimit = 10_000
+const root = fileURLToPath(new URL('..', import.meta.url))
 const queryIds = new Set(
   (
     JSON.parse(readFileSync(new URL('../graph/results.json', import.meta.url), 'utf8')) as {
@@ -24,25 +24,38 @@ const queryIds = new Set(
   ).map((row) => row.id),
 )
 
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(body))
+function page(res: Response, file: string) {
+  // 絶対パスを渡すと、.claude/worktrees/ のように点で始まるフォルダの下では配信を拒まれる
+  res.sendFile(file, { root }, (error) => {
+    if (error && !res.headersSent)
+      res.status(503).type('text').send('画面がまだありません。npm run build を実行してください。')
+  })
 }
 
-async function readBody(req: IncomingMessage) {
-  const chunks: Buffer[] = []
-  let size = 0
-  // 途中で読むのをやめると接続が切れて 413 が届かないため、上限を超えた分は捨てながら最後まで読む
-  for await (const chunk of req) {
-    size += chunk.length
-    if (size <= bodyLimit) chunks.push(chunk)
-  }
-  return size > bodyLimit ? null : Buffer.concat(chunks).toString('utf8')
-}
-
-function sameOrigin({ origin, host }: IncomingMessage['headers']) {
-  if (origin === undefined) return true
+// 他サイトのページから POST されて Nebius のクレジットを使われるのを防ぐ
+const sameOriginJson: RequestHandler = (req, res, next) => {
+  const { origin, host } = req.headers
   // Tunnel は TLS を手前で終えて http で届けるため、scheme は比べず host だけを比べる
-  return URL.canParse(origin) && new URL(origin).host === host
+  if (origin !== undefined && !(URL.canParse(origin) && new URL(origin).host === host))
+    return void res.status(403).json({ error: '別のサイトからは使えません。' })
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    return void res.status(415).json({ error: 'application/json で送ってください。' })
+  next()
+}
+
+const requestErrors: Record<number, string> = {
+  400: 'JSON の形が正しくありません。',
+  413: '送られた内容が大きすぎます。',
+  415: 'application/json で送ってください。',
+}
+
+// Express は引数が4つの関数だけをエラー処理として扱うため、使わない next も受け取る
+const onError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) return next(error)
+  if (requestErrors[error.status])
+    return void res.status(error.status).json({ error: requestErrors[error.status] })
+  console.error('応答できませんでした:', error)
+  res.status(500).json({ error: 'サーバーで問題が起きました。' })
 }
 
 function view({ status, steps, article, evidence, error }: Job) {
@@ -74,56 +87,32 @@ export function createApp(create: typeof createArticle = createArticle) {
     }
   }
 
-  async function start(req: IncomingMessage, res: ServerResponse) {
-    // 他サイトのページから POST されて Nebius のクレジットを使われるのを防ぐ
-    if (!sameOrigin(req.headers)) return send(res, 403, { error: '別のサイトからは使えません。' })
-    const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase()
-    if (type !== 'application/json')
-      return send(res, 415, { error: 'application/json で送ってください。' })
-
-    const text = await readBody(req)
-    if (text === null) return send(res, 413, { error: '送られた内容が大きすぎます。' })
-    let queryId: string
-    try {
-      queryId = JSON.parse(text)?.queryId
-    } catch {
-      return send(res, 400, { error: 'JSON の形が正しくありません。' })
-    }
-    if (!queryIds.has(queryId)) return send(res, 400, { error: '検索語が見つかりません。' })
-    if (busy) return send(res, 409, { error: '別の記事を作成中です。終わってからお試しください。' })
+  function start(req: Request, res: Response) {
+    const queryId = req.body?.queryId
+    if (!queryIds.has(queryId)) return void res.status(400).json({ error: '検索語が見つかりません。' })
+    if (busy)
+      return void res.status(409).json({ error: '別の記事を作成中です。終わってからお試しください。' })
 
     const id = randomUUID()
     const job: Job = { status: 'running', steps: [] }
     jobs.set(id, job)
     void run(job, queryId)
-    send(res, 202, { id })
+    res.status(202).json({ id })
   }
 
-  async function page(res: ServerResponse, file: string) {
-    const html = await readFile(new URL(file, import.meta.url)).catch(() => null)
-    res.writeHead(html ? 200 : 503, { 'content-type': `text/${html ? 'html' : 'plain'}; charset=utf-8` })
-    res.end(html ?? '画面がまだありません。npm run build を実行してください。')
-  }
-
-  async function route(req: IncomingMessage, res: ServerResponse) {
-    const path = (req.url ?? '').split('?')[0]
-    if (req.method === 'GET' && path === '/') return page(res, '../dist/index.html')
-    if (req.method === 'GET' && path === '/check') return page(res, './check.html')
-    if (req.method === 'POST' && path === '/api/articles') return start(req, res)
-    if (req.method === 'GET' && path.startsWith('/api/articles/')) {
-      const job = jobs.get(path.slice('/api/articles/'.length))
-      if (job) return send(res, 200, view(job))
-    }
-    send(res, 404, { error: '見つかりません。' })
-  }
-
-  return createServer((req, res) => {
-    route(req, res).catch((error) => {
-      console.error('応答できませんでした:', error)
-      if (res.headersSent) res.destroy()
-      else send(res, 500, { error: 'サーバーで問題が起きました。' })
-    })
+  const app = express()
+  app.disable('x-powered-by')
+  app.get('/', (_req, res) => page(res, 'dist/index.html'))
+  app.get('/check', (_req, res) => page(res, 'server/check.html'))
+  app.post('/api/articles', sameOriginJson, express.json({ limit: 10_000 }), start)
+  app.get('/api/articles/:id', (req, res, next) => {
+    const job = jobs.get(req.params.id)
+    if (!job) return next()
+    res.json(view(job))
   })
+  app.use((_req, res) => void res.status(404).json({ error: '見つかりません。' }))
+  app.use(onError)
+  return createServer(app)
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
