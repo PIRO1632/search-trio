@@ -4,7 +4,7 @@ import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from 'express'
-import { analyze } from '../agents/index.ts'
+import { agents, analyze } from '../agents/index.ts'
 import { readAnalysis, readSignals, weeklyInput, type Signals } from '../ads/signals.ts'
 import { runAgent } from './nebius.ts'
 import { createArticle } from './article.ts'
@@ -12,6 +12,7 @@ import { neo4jFacts } from './facts.ts'
 import type { FactStore } from './facts.ts'
 import { neo4jJobs } from './jobs.ts'
 import type { JobStore } from './jobs.ts'
+import { PromptRejected, promptStore } from './prompts.ts'
 import { createQueue } from './queue.ts'
 import { createWorkflow } from './workflow.ts'
 import { loadWorkflowConfig } from './workflow-input.ts'
@@ -68,9 +69,14 @@ export function createApp(
   store: JobStore,
   facts: FactStore,
   publishing?: { config: WorkflowConfig; token?: string },
-  compare: Analyze = (metrics) => runAgent(analyze, metrics),
+  compare?: Analyze,
+  prompts = promptStore(),
 ) {
-  const queue = createQueue(create, store)
+  // 作り始めに一度だけ読み、作成中に保存された指示文が途中の工程から混ざるのを防ぐ
+  const createWithPrompts: typeof createArticle = (queryId, onProgress, options) =>
+    create(queryId, onProgress, { ...options, agents: agents.map(prompts.apply) })
+  const analyzeWeekly = <Output>(input: unknown) => runAgent<Output>(prompts.apply(analyze), input)
+  const queue = createQueue(createWithPrompts, store)
 
   async function start(req: Request, res: Response) {
     const queryId = req.body?.queryId
@@ -93,7 +99,7 @@ export function createApp(
     }
   }
 
-  const workflow = publishing && createWorkflow(publishing.config, create)
+  const workflow = publishing && createWorkflow(publishing.config, createWithPrompts, analyzeWeekly)
   let analyzing = false
   async function analyzeWeek(req: Request, res: Response) {
     const queryId = req.body?.queryId
@@ -108,7 +114,7 @@ export function createApp(
     if (analyzing) return void res.status(429).json({ error: '別の分析を実行中です。' })
     analyzing = true
     try {
-      res.json(readAnalysis(await compare(metrics)))
+      res.json(readAnalysis(await (compare ?? analyzeWeekly)(metrics)))
     } catch {
       res.status(503).json({ error: '分析に失敗しました。時間をおいてお試しください。' })
     } finally {
@@ -128,6 +134,24 @@ export function createApp(
     if (!job) return next()
     res.json(job)
   })
+  app.get('/api/agents', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(prompts.list())
+  })
+  const changePrompt =
+    (change: (name: string, system: unknown) => unknown): RequestHandler<{ name: string }> =>
+    (req, res, next) => {
+      if (!prompts.has(req.params.name)) return next()
+      try {
+        res.json(change(req.params.name, req.body?.system))
+      } catch (error) {
+        if (!(error instanceof PromptRejected)) throw error
+        res.status(400).json({ error: error.message })
+      }
+    }
+  const promptBody = express.json({ limit: 40_000 })
+  app.put('/api/agents/:name', sameOriginJson, promptBody, changePrompt(prompts.edit))
+  app.delete('/api/agents/:name', sameOriginJson, promptBody, changePrompt(prompts.reset))
   app.get('/api/facts', async (_req, res) => void res.json(await facts.list()))
   app.get('/api/facts/:id/sections', async (req, res, next) => {
     const found = factId.test(req.params.id) && (await facts.sections(req.params.id))
@@ -173,7 +197,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if ((external || token) && (!token || token.length < 24))
     throw new Error('SEARCH_TRIO_WORKFLOW_TOKEN に24文字以上のアクセスキーを指定してください')
   const publishing = { config, token }
-  createApp(createArticle, neo4jJobs(serverId), neo4jFacts, publishing).listen(port, '127.0.0.1', () =>
-    console.log(`http://localhost:${port} を開いてください`),
+  const prompts = promptStore(root + 'data/agent-prompts.json')
+  createApp(createArticle, neo4jJobs(serverId), neo4jFacts, publishing, undefined, prompts).listen(
+    port,
+    '127.0.0.1',
+    () => console.log(`http://localhost:${port} を開いてください`),
   )
 }

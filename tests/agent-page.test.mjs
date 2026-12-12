@@ -39,6 +39,10 @@ async function open(t, width, api) {
     const url = new URL(req.url())
     if (api && url.origin === 'https://trio.test') {
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
+      if (url.pathname === '/api/agents')
+        return route.fulfill({
+          json: [...agents, analyze].map(({ name, system }) => ({ name, system, edited: false })),
+        })
       if (url.pathname === '/api/analysis' && req.method() === 'POST' && api.analyze) {
         return api.analyze(route, req.postDataJSON())
       }
