@@ -8,7 +8,8 @@ export async function publishToCms(
   key: string,
   edition: Edition,
   before: string | undefined,
-): Promise<Publication> {
+  authorizeWrite = () => true,
+): Promise<Publication | undefined> {
   const token = process.env[cms.tokenEnv]
   if (!token) throw new Error('CMSの接続トークンを設定してください。')
   const target = cms.endpoint + '/' + key
@@ -26,7 +27,9 @@ export async function publishToCms(
 
   let saved = await read()
   if (saved?.revision !== edition.revision) {
-    if (saved?.revision !== before) throw new Error('CMSの公開済み原稿が変わりました。担当者の確認が必要です。')
+    if (saved?.revision !== before)
+      throw new Error('CMSの公開済み原稿が変わりました。担当者の確認が必要です。')
+    if (!authorizeWrite()) return
     try {
       const response = await fetch(target, {
         method: 'PUT',

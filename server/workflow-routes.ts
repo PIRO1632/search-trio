@@ -5,9 +5,11 @@ import type { createWorkflow } from './workflow.ts'
 import { isMode } from './workflow-input.ts'
 
 const digest = (value: string) => createHash('sha256').update(value).digest()
-const escape = (value: string) => value.replace(/[&<>"']/g, (char) =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!,
-)
+const escape = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!,
+  )
 export function workflowRoutes(
   workflow: ReturnType<typeof createWorkflow>,
   token: string,
@@ -25,7 +27,8 @@ export function workflowRoutes(
   const background = () => {
     workflow.tick().catch((error) => console.error('公開ワークフローを進められませんでした:', error))
   }
-  const mutate = (action: (body: Record<string, unknown>, id: string) => unknown): RequestHandler =>
+  const mutate =
+    (action: (body: Record<string, unknown>, id: string) => unknown): RequestHandler =>
     (req, res) => {
       try {
         const id = String(req.params.id ?? '')
@@ -36,16 +39,40 @@ export function workflowRoutes(
         res.status(400).json({ error: (error as Error).message })
       }
     }
-  router.get('/api/workflows', operator, (_req, res) => { res.json(workflow.view()) })
-  router.post('/api/workflows', operator, sameOriginJson, json, mutate((body) => workflow.submit(body)))
-  router.post('/api/workflows/:id/review', operator, sameOriginJson, json,
-    mutate((body, id) => workflow.approve(id, body.revision, body.decision)))
-  router.post('/api/workflows/:id/retry', operator, sameOriginJson, json,
-    mutate((_body, id) => workflow.retry(id)))
-  router.post('/api/workflows/sites/:id', operator, sameOriginJson, json, mutate((body, id) => {
-    if (!isMode(body.mode)) throw new Error('公開モードを確認してください。')
-    workflow.setMode(id, body.mode)
-  }))
+  router.get('/api/workflows', operator, (_req, res) => {
+    res.json(workflow.view())
+  })
+  router.post(
+    '/api/workflows',
+    operator,
+    sameOriginJson,
+    json,
+    mutate((body) => workflow.submit(body)),
+  )
+  router.post(
+    '/api/workflows/:id/review',
+    operator,
+    sameOriginJson,
+    json,
+    mutate((body, id) => workflow.approve(id, body.revision, body.decision)),
+  )
+  router.post(
+    '/api/workflows/:id/retry',
+    operator,
+    sameOriginJson,
+    json,
+    mutate((_body, id) => workflow.retry(id)),
+  )
+  router.post(
+    '/api/workflows/sites/:id',
+    operator,
+    sameOriginJson,
+    json,
+    mutate((body, id) => {
+      if (!isMode(body.mode)) throw new Error('公開モードを確認してください。')
+      workflow.setMode(id, body.mode)
+    }),
+  )
   router.get('/published/:id', (req, res, next) => {
     const post = workflow.post(req.params.id)
     if (!post) return next()
@@ -55,8 +82,14 @@ export function workflowRoutes(
     res.type('html').send(`<!doctype html><html lang="ja"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>${escape(post.title)}</title><style>body{margin:4rem auto;padding:0 1.5rem;max-width:44rem;color:#19233b;font:1rem/1.8 system-ui}p{white-space:pre-wrap}</style>
-<h1>${escape(post.title)}</h1>${post.body.split('\n\n').map((paragraph) => paragraph.startsWith('## ')
-  ? '<h2>' + escape(paragraph.slice(3)) + '</h2>' : '<p>' + escape(paragraph) + '</p>').join('')}</html>`)
+<h1>${escape(post.title)}</h1>${post.body
+      .split('\n\n')
+      .map((paragraph) =>
+        paragraph.startsWith('## ')
+          ? '<h2>' + escape(paragraph.slice(3)) + '</h2>'
+          : '<p>' + escape(paragraph) + '</p>',
+      )
+      .join('')}</html>`)
   })
   return router
 }

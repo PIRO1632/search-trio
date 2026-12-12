@@ -60,8 +60,14 @@
   padding: 3px 8px;
   background: var(--light);
 }
-.workflow-status.published { color: var(--green); background: #eaf8f4; }
-.workflow-status.blocked { color: #a4243c; background: #fff0f3; }
+.workflow-status.published {
+  color: var(--green);
+  background: #eaf8f4;
+}
+.workflow-status.blocked {
+  color: #a4243c;
+  background: #fff0f3;
+}
 .workflow-steps {
   display: flex;
   flex-wrap: wrap;
@@ -76,5 +82,10 @@
   padding: 12px;
   border-radius: 8px;
 }
-.workflow-card summary { cursor: pointer; }
-.workflow-link { color: var(--violet); text-decoration: underline; }
+.workflow-card summary {
+  cursor: pointer;
+}
+.workflow-link {
+  color: var(--violet);
+  text-decoration: underline;
+}
