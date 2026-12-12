@@ -1,0 +1,38 @@
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+secrets/
+.streamlit/secrets.toml
+
+# Local exports and data
+data/
+private/
+*.csv
+!examples/search.csv
+*.xlsx
+*.sqlite*
+*.db
+*.log
+
+# Development and build output
+.DS_Store
+.vscode/
+.idea/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+build/
+.next/
+.vercel/
+coverage/
