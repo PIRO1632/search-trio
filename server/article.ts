@@ -33,8 +33,10 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
 }
 
 export async function createArticle(queryId: string, onProgress: (steps: Step[]) => void = () => {}) {
-  const [query] = await cypher<{ query: string; intent: string }>(
-    'MATCH (q:Query {id: $queryId}) RETURN q.text AS query, q.intent AS intent',
+  const [query] = await cypher<Record<string, unknown>>(
+    `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
+     RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
+            properties(ad) AS ad, properties(organic) AS organic`,
     { queryId },
   )
   if (!query) throw new Error('検索語が見つかりません: ' + queryId)
