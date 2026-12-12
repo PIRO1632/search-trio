@@ -56,25 +56,365 @@
 .progressTitle .done {
   color: #067761;
 }
-.agentFlow {
-  padding: 0;
-  margin: 16px 0 0;
-  list-style: none;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 14px;
+.flowMap {
+  --line-color: #b8b2ed;
+  --gap: 10px;
+  --half: 18px;
+  --arrow-right: polygon(
+    0 calc(50% - 0.75px),
+    calc(100% - 6px) calc(50% - 0.75px),
+    calc(100% - 6px) 0,
+    100% 50%,
+    calc(100% - 6px) 100%,
+    calc(100% - 6px) calc(50% + 0.75px),
+    0 calc(50% + 0.75px)
+  );
+  --arrow-down: polygon(
+    calc(50% - 0.75px) 0,
+    calc(50% + 0.75px) 0,
+    calc(50% + 0.75px) calc(100% - 6px),
+    100% calc(100% - 6px),
+    50% 100%,
+    0 calc(100% - 6px),
+    calc(50% - 0.75px) calc(100% - 6px)
+  );
+  /* 編集画面では画面幅より狭い場所に置かれるため、置き場所の幅で縦横を切り替える */
+  container-type: inline-size;
+  margin-top: 12px;
 }
-.agentFlow + p {
+.flowMap + p {
   margin-top: 13px;
+}
+.agentFlow {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 74px;
+  row-gap: var(--gap);
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+.agentFlow li::before,
+.agentFlow li::after {
+  position: absolute;
+}
+.stage.lead {
+  grid-area: 2 / 1 / 3 / -1;
+}
+.stage.member {
+  grid-area: calc(var(--order) + 2) / 2;
+}
+.stage.retry {
+  grid-area: calc(var(--order) - var(--write) + var(--count) + 3) / 2;
+}
+.stage.retry.review {
+  grid-row: calc(var(--count) + 4);
+}
+.stage {
+  min-height: calc(var(--half) * 2);
+}
+.stage > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 6px;
+  font-size: 13px;
+}
+.order {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: white;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1;
+}
+.stage.member::before {
+  content: '';
+  right: calc(100% + 1px);
+  top: calc(50% - 4px);
+  width: 12px;
+  height: 8px;
+  background: var(--line-color);
+  clip-path: var(--arrow-right);
+}
+.stage.member::after {
+  content: '';
+  left: -13px;
+  top: calc(-1 * var(--gap) - 1px);
+  bottom: -1px;
+  width: 1.5px;
+  background: var(--line-color);
+}
+.stage.member.review::after {
+  bottom: 50%;
+}
+.flowArrow {
+  position: absolute;
+  top: calc(100% + (var(--gap) - 15px) / 2);
+  left: 13px;
+  color: #8391ab;
+  transform: rotate(90deg);
+}
+.returnPath {
+  --return-color: #98a4bb;
+  position: relative;
+  grid-area: calc(var(--write) + 2) / 3 / calc(var(--review) + 3) / 4;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 6px;
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.returnPath.active {
+  --return-color: #c26a14;
+  color: #945100;
+  font-weight: 700;
+}
+.returnPath::before {
+  content: '';
+  inset: var(--half) 2px var(--half) 2px;
+  border: 1.5px solid var(--return-color);
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+}
+.returnPath::after {
+  content: '';
+  top: calc(var(--half) - 3.25px);
+  left: 2px;
+  width: 10px;
+  height: 8px;
+  background: var(--return-color);
+  clip-path: var(--arrow-right);
+  transform: rotate(180deg);
+}
+.feedbackPath {
+  position: relative;
+  grid-area: 1 / 1 / 2 / -1;
+  margin-bottom: 10px;
+  color: #117c9b;
+  font-size: 13px;
+}
+.feedbackPath > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 8px;
+  padding: 5px 10px;
+  border: 1px dashed currentColor;
+  border-radius: 12px;
+}
+.feedbackPath small {
+  color: inherit;
+  font-size: 11px;
+}
+.feedbackPath > i {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: 18px;
+  border-left: 1.5px dashed currentColor;
+}
+.feedbackPath > i::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: -4.75px;
+  border: 4px solid transparent;
+  border-top: 6px solid currentColor;
+  border-bottom: 0;
+  margin-top: -5px;
+}
+@container (max-width: 300px) {
+  .agentFlow {
+    --half: 24px;
+    grid-template-columns: 18px minmax(0, 1fr) 66px;
+  }
+  .stage.member > div,
+  .stage.retry > div {
+    display: block;
+  }
+  .stage small {
+    display: block;
+  }
+}
+@container (min-width: 700px) {
+  .agentFlow {
+    --gap: 14px;
+    --span: calc(var(--review) - var(--write) + 1);
+    --center: calc((100% - (var(--span) - 1) * var(--gap)) / (2 * var(--span)));
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    gap: 0 var(--gap);
+  }
+  .stage.lead {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    width: 190px;
+    min-height: 44px;
+    margin-bottom: 34px;
+  }
+  .stage.lead::after {
+    content: '';
+    top: calc(100% + 1px);
+    left: calc(50% - 0.75px);
+    width: 1.5px;
+    height: 16px;
+    background: var(--line-color);
+  }
+  .stage.member,
+  .stage.retry {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 3px;
+    text-align: center;
+  }
+  .stage.member {
+    grid-area: 2 / var(--order);
+  }
+  .stage.retry,
+  .stage.retry.review {
+    grid-area: 4 / var(--order);
+  }
+  .stage.member > div,
+  .stage.retry > div {
+    display: block;
+    flex: none;
+  }
+  .stage.member small,
+  .stage.retry small {
+    display: block;
+  }
+  .stage.member .order {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+  .stage.member::before {
+    top: -19px;
+    left: calc(50% - 4px);
+    right: auto;
+    width: 8px;
+    height: 18px;
+    clip-path: var(--arrow-down);
+  }
+  .stage.member::after {
+    top: -19px;
+    bottom: auto;
+    left: calc(var(--gap) / -2 - 1px);
+    right: calc(var(--gap) / -2 - 1px);
+    width: auto;
+    height: 1.5px;
+  }
+  .stage.member.plan::after {
+    left: 50%;
+  }
+  .stage.member.review::after {
+    right: 50%;
+  }
+  .flowArrow {
+    top: calc(50% - 7.5px);
+    left: 100%;
+    transform: none;
+  }
+  .stage.review .flowArrow,
+  .stage.retry .flowArrow {
+    display: none;
+  }
+  .stage.retry.write::after {
+    content: '';
+    top: calc(50% - 4px);
+    left: calc(100% + 3px);
+    width: calc((var(--span) - 2) * (100% + 2px) + (var(--span) - 1) * var(--gap) - 6px);
+    height: 8px;
+    background: #c26a14;
+    clip-path: var(--arrow-right);
+  }
+  .returnPath {
+    grid-area: 3 / var(--write) / 4 / calc(var(--review) + 1);
+    justify-content: center;
+    align-items: flex-end;
+    height: 34px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .returnPath > span {
+    position: relative;
+    z-index: 1;
+    padding: 0 8px;
+    background: white;
+  }
+  .returnPath::before {
+    inset: 1px var(--center) 8px;
+    border-width: 0 1.5px 1.5px 0;
+    border-radius: 0 0 9px 0;
+  }
+  .returnPath::after {
+    top: 1px;
+    left: calc(var(--center) - 4px);
+    width: 8px;
+    height: 25px;
+    clip-path: var(--arrow-down);
+  }
+  .returnPath.toRetry {
+    height: 48px;
+    align-items: center;
+  }
+  .returnPath.toRetry::before {
+    bottom: 23px;
+  }
+  .returnPath.toRetry::after {
+    top: 23px;
+    height: 24px;
+    transform: none;
+  }
+  .feedbackPath {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    margin: 0 0 0 calc(50% + 97px);
+  }
+  .feedbackPath > span {
+    display: block;
+    flex-shrink: 0;
+    line-height: 1.4;
+  }
+  .feedbackPath small {
+    display: block;
+  }
+  .feedbackPath > i {
+    position: relative;
+    flex: 1;
+    inset: auto;
+    height: 0;
+    margin-left: 6px;
+    border-left: 0;
+    border-top: 1.5px dashed currentColor;
+  }
+  .feedbackPath > i::after {
+    top: -4.75px;
+    left: -6px;
+    margin: 0;
+    border: 4px solid transparent;
+    border-right: 6px solid currentColor;
+    border-left: 0;
+  }
 }
 .stage {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 10px 3px;
+  gap: 6px;
+  padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: 12px;
   color: #506078;
@@ -86,23 +426,18 @@
   place-items: center;
   background: white;
   border-radius: 50%;
-  width: 30px;
-  height: 30px;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
   color: var(--sub);
 }
 .stage small {
-  display: block;
   font-size: 11px;
 }
 .stage time {
-  margin-left: 6px;
+  margin-left: 4px;
   display: inline-block;
   white-space: nowrap;
-}
-.flowArrow {
-  position: absolute;
-  left: 100%;
-  color: #98a4bb;
 }
 .stage.running {
   color: #503ed5;
@@ -248,13 +583,6 @@
   .definition pre {
     padding: 12px;
   }
-  .stage {
-    font-size: 13px;
-    padding: 7px 0;
-  }
-  .stage small {
-    font-size: 11px;
-  }
 }
 @media (max-width: 620px) {
   .navRunning {
@@ -265,12 +593,6 @@
 @media (max-width: 360px) {
   .progressBox {
     padding: 13px 10px;
-  }
-  .agentFlow {
-    gap: 3px;
-  }
-  .stage {
-    font-size: 12px;
   }
   .progressHead .tools {
     gap: 6px;
@@ -483,9 +805,6 @@
 .agentPage .progressHead h2 {
   font-size: 15px;
 }
-.agentPage .agentFlow {
-  margin-top: 10px;
-}
 .agentCard.isActive .agentDetails {
   background: #f1efff;
   box-shadow: inset 4px 0 var(--violet);
@@ -569,12 +888,6 @@
   border-style: dashed;
   border-color: currentColor;
 }
-.stage {
-  gap: 6px;
-}
-.stage time {
-  margin-left: 3px;
-}
 @media (prefers-reduced-motion: no-preference) {
   .isActive .agentState svg {
     animation: agentSpin 1.3s linear infinite;
@@ -590,11 +903,6 @@
   }
 }
 @media (max-width: 1180px) {
-  .stage {
-    flex-direction: column;
-    text-align: center;
-    gap: 4px;
-  }
   .agentDetails,
   .agentColumns {
     gap: 12px;
@@ -633,18 +941,6 @@
   .productionList .agentCard:first-of-type .agentDetails {
     border-top: 0;
     border-radius: 16px 16px 0 0;
-  }
-  .agentFlow {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .flowArrow {
-    display: none;
-  }
-  .stage time {
-    display: block;
-    margin: 0;
   }
 }
 @media (max-width: 720px) {
@@ -728,9 +1024,6 @@
   .sourceTile b {
     font-size: 12px;
   }
-  .agentFlow {
-    gap: 3px;
-  }
 }
 .stage.hold,
 .agentState[data-state='保存保留'] {
@@ -738,7 +1031,7 @@
   background: #fff2f5;
 }
 .reviewScore {
-  display: block;
+  margin-left: 4px;
   font-size: 12px;
 }
 
