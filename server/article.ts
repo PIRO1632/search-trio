@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { runArticleAgents } from '../agents/index.ts'
 import { cypher } from './neo4j.ts'
 import { runAgent } from './nebius.ts'
+import type { Research } from './workflow-input.ts'
 
 const read = (file: string) => readFileSync(new URL('../graph/' + file, import.meta.url), 'utf8')
 const evidenceQuery = read('evidence.cypher')
@@ -32,15 +33,21 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
   return [...new Set(known)].filter((id) => words.has(id))
 }
 
-export async function createArticle(queryId: string, onProgress: (steps: Step[]) => void = () => {}) {
+export async function createArticle(
+  queryId: string,
+  onProgress: (steps: Step[]) => void = () => {},
+  research?: Research,
+  database?: string,
+) {
   const [query] = await cypher<Record<string, unknown>>(
     `MATCH (c:Campaign)-[ad:TRIGGERED]->(q:Query {id: $queryId})-[organic:LANDS_ON]->(p:Page)
      RETURN q.text AS query, q.intent AS intent, p.title AS page, c.name AS campaign,
             properties(ad) AS ad, properties(organic) AS organic`,
     { queryId },
+    database,
   )
   if (!query) throw new Error('検索語が見つかりません: ' + queryId)
-  const evidence = await cypher<Evidence>(evidenceQuery, { queryId })
+  const evidence = await cypher<Evidence>(evidenceQuery, { queryId }, database)
 
   const steps: Step[] = []
   const approved = await runArticleAgents(async (agent, outputs) => {
@@ -48,7 +55,7 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
     steps.push(step)
     onProgress(steps)
     const started = Date.now()
-    step.output = await runAgent(agent, { ...query, evidence, outputs })
+    step.output = await runAgent(agent, { ...query, ...research, evidence, outputs })
     step.ms = Date.now() - started
     step.status = 'done'
     onProgress(steps)
@@ -58,6 +65,8 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
   const { title, sections } = approved as { title: string; sections: Section[] }
   if (!title || !sections?.length) throw new Error('執筆AIの題名または本文が空です')
   const known = evidence.flatMap((e) => [...e.facts.map((f) => f.id), e.voice.id])
+  if (research && sections.some((section) => section.sources.some((id) => !known.includes(id))))
+    throw new Error('記事に取得していない出典IDが含まれています')
   const grounded = sections.map((s) => ({ ...s, sources: citedIds(s.sources, known) }))
   const article: Article = {
     id: randomUUID(),
@@ -69,6 +78,6 @@ export async function createArticle(queryId: string, onProgress: (steps: Step[])
     queryId,
     article,
     steps: steps.map((step, position) => ({ ...step, position, output: JSON.stringify(step.output) })),
-  })
+  }, database)
   return { article, evidence, steps }
 }

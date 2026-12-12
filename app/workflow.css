@@ -1,0 +1,80 @@
+.workflow {
+  display: grid;
+  gap: 18px;
+  padding: 28px 0 56px;
+}
+.workflow-heading,
+.workflow-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.workflow-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.workflow-list {
+  display: grid;
+  gap: 12px;
+}
+.workflow-controls {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.workflow-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.workflow-controls input,
+.workflow-controls select {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 7px;
+  padding: 7px 10px;
+  max-width: 100%;
+}
+.workflow-controls input::file-selector-button {
+  border: 0;
+  background: var(--light);
+  padding: 3px 6px;
+  border-radius: 4px;
+  margin-right: 6px;
+}
+.workflow-start {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.workflow-status {
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--light);
+}
+.workflow-status.published { color: var(--green); background: #eaf8f4; }
+.workflow-status.blocked { color: #a4243c; background: #fff0f3; }
+.workflow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+  padding-left: 22px;
+}
+.workflow-card pre {
+  white-space: pre-wrap;
+  font: inherit;
+  background: #f6f8fc;
+  padding: 12px;
+  border-radius: 8px;
+}
+.workflow-card summary { cursor: pointer; }
+.workflow-link { color: var(--violet); text-decoration: underline; }
