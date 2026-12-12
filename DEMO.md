@@ -8,7 +8,7 @@
 
 ### 始まる前の準備
 
-README の「Neo4j Aura にデータを入れる」まで済ませたPCで行います。
+[使い方と仕様](docs/usage.md#neo4j-aura-にデータを入れる) の「Neo4j Aura にデータを入れる」まで済ませたPCで行います。
 
 1. `npm run build` を実行し、`dist/index.html` をブラウザで開く。「おすすめの記事テーマ」に「自転車 パンク 出張修理」を表示しておく。
 2. `npm run article -- puncture` を1回実行し、最後まで動くことを確かめる。かかった時間を見て、台本の待ち時間を調整する。
