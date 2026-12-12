@@ -232,3 +232,23 @@ test('the mobile workflow screen changes modes and opens the published article',
   assert.equal(overflow, 0)
   assert.deepEqual(errors, [])
 })
+
+test('アクセスキーのない設定では、鍵を聞かずに公開まで進む', async (t) => {
+  const config = configFor(t)
+  const server = createApp(makeArticle(), jobs, facts, { config })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const browser = await chromium.launch(
+    process.env.TRIO_BROWSER ? { channel: process.env.TRIO_BROWSER } : {},
+  )
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.goto(`http://127.0.0.1:${server.address().port}/#workflow`)
+  await page.getByRole('button', { name: 'リサーチを開始' }).click()
+  await page.getByRole('button', { name: 'この版を承認して公開' }).click()
+  await page.getByRole('link', { name: '公開記事を開く' }).waitFor()
+  assert.equal(await page.getByLabel('ワークフローのアクセスキー').count(), 0)
+})
