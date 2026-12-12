@@ -71,6 +71,12 @@ npm run build
 
 [検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
 
+### 記事作成と週次分析の6つのAI
+
+[エージェント定義](seo/agents/index.mjs) はサーバー向けです。各AIは `name`・`model`・`system`・`schema` を持ちます。`articleAgents` は企画・取材・構成・執筆・校閲の順です。`analyze` は週次分析用に別で呼びます。
+
+入力は `{ evidence }`（[分析結果](graph/results.json) の1件）に前のAIの出力を名前ごとに追加します。執筆の結果は `{ title, body }`（本文はMarkdown）です。[接続手順と校閲ルール](docs/plans/hiro.md) と [架空の出力例](seo/agents/example.json) を参照してください。`node --test tests/agents.test.mjs` で外部接続なしで確認できます。単体HTMLの動作は変わりません。
+
 ## 開発の進め方
 
 全員が自分のAIエージェント（Claude Code、Codex、Cursor など）でコードを書き、**変更はすべてプルリクエスト（PR）で `main` に入れます**。PRは「この変更を全員の共有版（`main`）に入れてよいですか」という確認依頼です。
