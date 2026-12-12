@@ -67,6 +67,10 @@ npm run build
 
 全員が同じ [search.csv](examples/search.csv) を使います。1行は同じ期間の検索語1つ分です。広告費は円、問い合わせ数は広告経由のみです。問い合わせが0件の場合、1件あたりの費用は「算出不可」とします。
 
+### Neo4j Aura にデータを入れる
+
+`.env` に `NEO4J_URI`・`NEO4J_USERNAME`・`NEO4J_PASSWORD`・`NEO4J_DATABASE` を書き、`npm run seed` を実行します。何度実行しても重複しません。検索語、広告、既存記事、話題だけを更新し、それ以外のデータは変えません。
+
 ### 分析から記事作成へ渡すデータ
 
 [検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
