@@ -4,7 +4,7 @@
 
 Search Trio is a three-person hackathon team building AI agents that turn paid and organic search data into concrete actions for small businesses.
 
-[Applied AI Hackathon Tokyo](https://luma.com/zw9ciuhc?locale=ja) · 2026年12月12日 · 3人チーム
+[Applied AI Hackathon Tokyo](https://luma.com/zw9ciuhc?locale=ja) · 2026年12月12日 · 3人チーム · [締切・提出・審査の要点](docs/hackathon.md)
 
 ## 最初に動かすデモ
 
