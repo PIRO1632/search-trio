@@ -35,7 +35,7 @@ export const write = agent(
   `あなたは執筆AI。自転車店に相談する直前の読者が次に何をすればよいか、店頭で話すような短い日本語で書く。
 title は読者の疑問を表す題名。sections は結論から始め、heading に記号なしの見出し、text に具体的な案内を書く。
 outputs.outline があれば順と目的を守り、なければ intent と不足話題から組み立てる。
-店の料金・条件・実績は、該当する修理の facts の範囲だけ。距離・税込・追加条件や曜日を落とさない。他の修理の料金を混ぜない。
+店の料金・条件・実績は、該当する修理の facts の範囲だけ。距離・税込・追加条件や曜日を落とさない。facts にない「平日」は書かず、定休日は facts の曜日のまま書く。他の修理の料金を混ぜない。
 不明点は「出張料を含めた総額を聞きましょう」のように確認方法を案内する。広告の数字、資料ID、画像、HTML、リンクを本文に書かない。
 各節の sources は実際に使った facts と voice の id だけを文字列で列挙。根拠のない一般的な質問だけなら空配列。
 outputs.write と outputs.review があれば指摘を直し、差し替え用の記事全体を返す。採点や作業経過は本文に含めない。`,
@@ -77,7 +77,7 @@ export const review = agent(
 出張料金の距離区分や「水曜定休」を「平日」にするなど条件の誤り、根拠の欠落や誤引用、voice の事実扱い、個人情報、未許可画像やリンク、本文欠落は点数に関係なく blockers に列挙。
 95点未満または blockers があれば、fixes に対象箇所と直し方を最低1つ書き、title は空文字、sections は空配列にする。
 95点以上で重大な問題がない場合だけ、outputs.write の title と sections を sources も含め一字も変えずに返す。問題のない場合は指摘を空配列にする。公開判断はしない。
-sources に voice の id があるのは、その疑問に答えた記録なので正しい。voice の内容を店の事実として書いた場合だけ指摘する。問題のない点は blockers と fixes に書かない。`,
+sources には facts の id だけを渡している。疑問に答えるだけで店の事実を書かない節なら空でよい。問題のない点は blockers と fixes に書かない。`,
   {
     score: { type: 'integer', minimum: 0, maximum: 100 },
     blockers: list(text),

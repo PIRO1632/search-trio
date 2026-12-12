@@ -34,6 +34,17 @@ export function citedIds(cited: string[] | undefined, known: string[]) {
   return [...new Set(known)].filter((id) => words.has(id))
 }
 
+// 校閲は voice の id を見ると、疑問に答えた記録なのに「事実扱い」と誤って不合格にする
+function withoutVoices(outputs: Record<string, unknown>, evidence: Evidence[]) {
+  const voices = new Set(evidence.map((item) => item.voice.id))
+  const draft = outputs.write as { sections: Section[] }
+  const sections = draft.sections.map((section) => ({
+    ...section,
+    sources: section.sources.filter((id) => !voices.has(id)),
+  }))
+  return { ...outputs, write: { ...draft, sections } }
+}
+
 export async function createArticle(
   queryId: string,
   onProgress: (steps: Step[]) => void = () => {},
@@ -63,7 +74,8 @@ export async function createArticle(
     steps.push(step)
     onProgress(steps)
     const started = Date.now()
-    step.output = await runAgent(agent, { ...query, ...research, evidence, outputs })
+    const seen = agent.name === 'review' ? withoutVoices(outputs, evidence) : outputs
+    step.output = await runAgent(agent, { ...query, ...research, evidence, outputs: seen })
     step.ms = Date.now() - started
     step.status = 'done'
     onProgress(steps)
