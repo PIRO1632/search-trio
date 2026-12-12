@@ -337,7 +337,8 @@ table {
   border-collapse: collapse;
   white-space: nowrap;
 }
-thead {
+thead,
+tfoot {
   background: #f8f9fc;
 }
 td,
@@ -519,11 +520,13 @@ td:last-child {
     overflow: visible;
   }
   table,
-  tbody {
+  tbody,
+  tfoot {
     display: block;
     white-space: normal;
   }
-  tbody {
+  tbody,
+  tfoot {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
   }
@@ -620,7 +623,8 @@ td:last-child {
   }
 }
 @media (max-width: 650px) {
-  tbody {
+  tbody,
+  tfoot {
     grid-template-columns: 1fr;
   }
   tr:nth-child(even) {

@@ -2,6 +2,8 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import * as data from '../ads/metrics.ts'
+import { visitChanges } from '../ads/sample.ts'
 const url = new URL('../dist/index.html', import.meta.url).href
 const rows = JSON.parse(await readFile(new URL('../graph/results.json', import.meta.url)))
 let browser
@@ -43,6 +45,48 @@ test('all CSV rows and graph output agree', async () => {
     ['puncture', 'tires'],
   )
 })
+const sum = (list, key) => list.reduce((total, row) => total + row[key], 0)
+test('sample totals agree across keywords, campaigns, articles and months', () => {
+  const { store, campaigns, keywords, restQueries } = data
+  assert.equal(keywords.length, 20)
+  assert.equal(new Set(keywords.map((r) => r.query)).size, keywords.length)
+  for (const key of ['paid', 'cost', 'leads', 'impressions', 'organic']) {
+    assert.equal(sum(keywords, key) + restQueries[key], store[key], key)
+    assert.ok(restQueries[key] > 0, key)
+  }
+  for (const key of ['paid', 'cost', 'leads']) {
+    assert.equal(sum(campaigns, key), store[key], key)
+    for (const c of campaigns) {
+      const own = keywords.filter((r) => r.campaign === c.name)
+      assert.ok(sum(own, key) <= c[key], c.name + ' ' + key)
+    }
+  }
+  for (const r of keywords) {
+    assert.ok(
+      campaigns.some((c) => c.name === r.campaign),
+      r.campaign,
+    )
+    assert.ok(r.leads <= r.paid && r.organic <= r.impressions, r.query)
+  }
+  assert.ok(data.otherArticleLeads > 0)
+  assert.equal(
+    data.topPages.reduce((n, [, v]) => n + v, data.otherArticleLeads),
+    data.articleLeads,
+  )
+  assert.equal(data.visits.at(-1), store.organic)
+  assert.equal(data.leads.at(-1), store.leads)
+  const visits = (from, to) => data.visits.slice(from, to).reduce((a, b) => a + b, 0)
+  const { broken, topTwo, others, added } = visitChanges
+  assert.equal(visits(12, 15) - visits(6, 9), broken + topTwo + others + added)
+})
+test('keyword table shows totals and links only the writable queries', async (t) => {
+  const p = await open(t)
+  assert.equal(await p.locator('tbody tr').count(), data.keywords.length)
+  assert.equal(await p.locator('tbody .link').count(), rows.length)
+  assert.match(await p.locator('tfoot').innerText(), /その他の検索語[\s\S]*店舗全体\s+68件\s+¥285,000/)
+  await p.getByLabel('キーワードを検索').fill('電動')
+  assert.equal(await p.locator('tfoot').count(), 0)
+})
 test('compare, trend, recommendations, filter and reports', async (t) => {
   const p = await open(t)
   await p.getByLabel('比較期間').selectOption('1')
@@ -57,7 +101,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   assert.match(await p.locator('.suggestion').innerText(), /タイヤ/)
   await p.getByLabel('キーワードを検索').fill('該当なし')
   await p.getByText('検索をクリア').click()
-  await p.getByLabel('キーワードを検索').fill('自転車　調整')
+  await p.getByLabel('キーワードを検索').fill('ブレーキ　調整')
   assert.equal(await p.locator('tbody tr').count(), 1)
   await p.getByLabel('キーワードを検索').fill('')
   await p.locator('th button').first().click()
@@ -69,7 +113,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   await p.getByText('すべて表示').click()
   await p.locator('.report').nth(1).waitFor()
   assert.equal(await p.locator('.monthBars').count(), 3)
-  await p.locator('.qLink').first().click()
+  await p.locator('a.qLink').first().click()
   await p.getByRole('button', { name: '本文を作成' }).waitFor()
 })
 for (const [i, r] of rows.entries())

@@ -122,7 +122,7 @@
   padding: 15px 0;
   font-size: 13px;
 }
-.qLink:first-of-type {
+.foot + .qLink {
   margin-top: 16px;
 }
 .qLink span {
@@ -131,7 +131,7 @@
   color: var(--sub);
 }
 .qLink svg,
-.qLink:hover {
+a.qLink:hover {
   color: var(--violet);
 }
 @media (max-width: 940px) {
@@ -228,13 +228,17 @@
     gap: 12px;
   }
   .qLink {
-    display: block;
-    font-size: 11px;
-    padding: 6px 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    padding: 4px 0;
+  }
+  .foot + .qLink {
+    margin-top: 8px;
   }
   .qLink span {
-    display: block;
-    text-align: left;
+    font-size: 10px;
+    white-space: nowrap;
   }
   .overview strong {
     font-size: 20px;
