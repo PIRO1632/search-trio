@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import {
-  ArrowRight,
   ChevronRight,
   Cpu,
   X,
@@ -15,6 +14,7 @@ import { analyze, manager, review, write } from '../agents'
 import { queries } from '../ads/metrics'
 import { guide, sampleFor } from './agentGuide'
 import { ArticleProgress } from './ArticleProgress'
+import { RunControls } from './RunControls'
 import { SourcePanel, WeekPanel } from './SourcePanel'
 import { offline, type ArticleJob } from './useArticleJob'
 import { PromptEditor } from './PromptEditor'
@@ -141,6 +141,7 @@ function AgentCard({ agent, state, prompts }: CardProps) {
 export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string }) {
   const { job, sources } = run
   const prompts = usePrompts()
+  const [manual, chooseManual] = useState(true)
   const selected = sources.analyzing ?? (run.busy ? job?.queryId : (fromQuery ?? job?.queryId))
   const topic = queries.find((q) => q.id === selected) ?? queries[0]
   const current = job?.queryId === topic.id ? job : null
@@ -167,32 +168,16 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
             全体統括マネージャーと8つの専門エージェントが、記事の企画から公開後の改善までを担当します。
           </p>
         </div>
-        <a className="link" href={'#plan/' + topic.id}>
-          記事作成に戻る <ArrowRight size={15} />
-        </a>
       </div>
-      <div className="row topicPicker">
-        <label>
-          対象の検索語
-          <select
-            value={topic.id}
-            disabled={run.busy || !!sources.analyzing}
-            onChange={(e) => (location.hash = 'agents/' + e.target.value)}
-          >
-            {queries.map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.query}
-              </option>
-            ))}
-          </select>
-        </label>
-        <small>
-          {imported
-            ? '取り込んだ検索・広告データを使用' +
-              (imported.feedback && !offline ? '　前回の分析結果あり' : '')
-            : '取り込み前はサンプルの検索・広告データを使用'}
-        </small>
-      </div>
+      <ArticleProgress run={run} queryId={topic.id} idle={!manual}>
+        <RunControls run={run} topic={topic} manual={manual} choose={chooseManual} />
+      </ArticleProgress>
+      <small>
+        {imported
+          ? '取り込んだ検索・広告データを使用' +
+            (imported.feedback && !offline ? '　前回の分析結果あり' : '')
+          : '取り込み前はサンプルの検索・広告データを使用'}
+      </small>
       <SourcePanel key={topic.id} run={run} topic={topic} />
       <div className="connector" aria-hidden="true">
         <i />
@@ -202,7 +187,6 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
       </div>
       <div className="agentGrid">
         <AgentCard agent={lead} state={jobState(current, lead.name)} prompts={prompts} />
-        <ArticleProgress run={run} definitions queryId={topic.id} />
         <div className="row agentSection">
           <h2>記事の制作と校閲</h2>
           <small>
@@ -229,8 +213,10 @@ export function Agents({ run, fromQuery }: { run: ArticleJob; fromQuery?: string
         </div>
         <div className="humanStep">
           <UserCheck size={20} />
-          <b>担当者が公開を判断</b>
-          <span>校閲は95点以上で重大な指摘がなければ合格。公開の承認は「公開」画面で行います。</span>
+          <b>担当者が投稿を判断</b>
+          <span>
+            校閲は95点以上で重大な指摘がなければ合格。できた記事は、編集画面で確かめてから投稿します（デモの表示です）。
+          </span>
         </div>
         <div className="row agentSection">
           <h2>公開後の改善</h2>

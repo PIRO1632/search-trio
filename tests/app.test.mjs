@@ -33,9 +33,11 @@ async function open(t, width = 1366) {
 async function serve(page, api) {
   const html = await readFile(new URL(url), 'utf8')
   await page.route('http://localhost/**', (route) =>
-    new URL(route.request().url()).pathname.startsWith('/api/')
-      ? route.fulfill(api(route.request()))
-      : route.fulfill({ contentType: 'text/html', body: html }),
+    route.request().url().endsWith('/api/agents')
+      ? route.fulfill({ json: [] })
+      : new URL(route.request().url()).pathname.startsWith('/api/')
+        ? route.fulfill(api(route.request()))
+        : route.fulfill({ contentType: 'text/html', body: html }),
   )
 }
 const written = {
@@ -103,7 +105,7 @@ test('sample totals agree across keywords, campaigns, articles and months', () =
 test('keyword table shows totals and links only the writable queries', async (t) => {
   const p = await open(t)
   assert.equal(await p.locator('tbody tr').count(), data.keywords.length)
-  assert.equal(await p.locator('tbody .link').count(), rows.length)
+  assert.equal(await p.locator('tbody a').count(), 0)
   assert.match(await p.locator('tfoot').innerText(), /その他の検索語[\s\S]*店舗全体\s+68件\s+¥285,000/)
   await p.getByLabel('キーワードを検索').fill('電動')
   assert.equal(await p.locator('tfoot').count(), 0)
@@ -134,8 +136,7 @@ test('compare, trend, recommendations, filter and reports', async (t) => {
   await p.getByText('すべて表示').click()
   await p.locator('.report').nth(1).waitFor()
   assert.equal(await p.locator('.monthBars').count(), 3)
-  await p.locator('a.qLink').first().click()
-  await p.getByRole('button', { name: '進行例を再生' }).waitFor()
+  assert.equal(await p.locator('main a[href^="#agents"]').count(), 0)
 })
 for (const [i, r] of rows.entries())
   test('edit, persist, preview and export ' + r.id, async (t) => {
@@ -143,17 +144,15 @@ for (const [i, r] of rows.entries())
     t.after(() => p.close())
     p.setDefaultTimeout(4500)
     await serve(p, writesArticle)
-    await p.goto('http://localhost/')
-    if (!i) await p.getByText('このテーマで記事を作成').click()
-    else await p.getByLabel(r.query + 'の記事を作成').click()
-    const create = p.getByRole('button', { name: '記事を作成' })
+    await p.goto('http://localhost/#agents')
+    await p.getByLabel('対象の検索語').selectOption(r.id)
+    await p.waitForURL('**/#agents/' + r.id)
+    const create = p.getByRole('button', { name: '実行', exact: true })
     await create.waitFor()
-    assert.ok((await p.locator('.intent').innerText()).includes(r.intent))
-    const evidence = await p.locator('.evidence').innerText()
-    for (const text of [r.query, ...r.missing]) assert.ok(evidence.includes(text), text)
-    assert.equal(await p.locator('main input:not([type=radio]), main textarea').count(), 0)
-    assert.equal(await p.getByRole('button', { name: '本文を作成' }).count(), 0)
     await create.click()
+    await p.getByRole('link', { name: 'できた記事を開く' }).click()
+    const evidence = await p.locator('.evidence').last().innerText()
+    for (const text of [r.query, ...r.missing]) assert.ok(evidence.includes(text), text)
     const area = p.locator('.editor textarea')
     const body = await area.inputValue()
     assert.equal(body, written.article.body)
@@ -182,7 +181,7 @@ test('responsive pages', async (t) => {
   const p = await open(t)
   for (const width of [320, 376, 390, 440, 728, 781, 800, 945, 1001, 1101, 1280]) {
     await p.setViewportSize({ width, height: 850 })
-    for (const route of ['home', 'report/all', 'plan/puncture', 'new', 'drafts']) {
+    for (const route of ['home', 'report/all', 'agents/puncture', 'drafts']) {
       await p.goto(url + '#' + route)
       await p.waitForFunction(
         (route) =>
@@ -190,8 +189,7 @@ test('responsive pages', async (t) => {
             {
               home: '.trend',
               'report/all': '.ads',
-              'plan/puncture': '.evidence',
-              new: '.choices',
+              'agents/puncture': '.runControls',
               drafts: '.empty',
             }[route],
           ),
@@ -202,7 +200,7 @@ test('responsive pages', async (t) => {
     }
   }
 })
-test('private mode without storage still allows choosing a mode, writing and local download', async (t) => {
+test('private mode without storage still allows writing and local download', async (t) => {
   const p = await browser.newPage()
   t.after(() => p.close())
   p.setDefaultTimeout(4500)
@@ -214,16 +212,16 @@ test('private mode without storage still allows choosing a mode, writing and loc
       },
     }),
   )
-  await p.goto('http://localhost/#plan/puncture')
-  await p.getByRole('radio', { name: '自動モード' }).check()
-  await p.getByRole('button', { name: '記事を作成' }).click()
-  await p.locator('.posting').getByText('投稿済み（デモ）', { exact: true }).waitFor()
+  await p.goto('http://localhost/#agents/puncture')
+  await p.getByRole('button', { name: '実行', exact: true }).click()
+  await p.getByRole('link', { name: 'できた記事を開く' }).click()
+  await p.locator('.posting').getByText('まだ投稿していません').waitFor()
   assert.match(await p.getByRole('alert').innerText(), /保存できません/)
   const download = p.waitForEvent('download')
   await p.getByRole('button', { name: 'Markdownを保存' }).click()
   assert.match((await download).suggestedFilename(), /\.md$/)
 })
-test('AI article opens in the editor, stays put after leaving, and explains failures', async (t) => {
+test('AI article links to the editor, stays put after leaving, and explains failures', async (t) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
   t.after(() => page.close())
   page.setDefaultTimeout(4500)
@@ -249,13 +247,15 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     const request = route.request()
     const { pathname } = new URL(request.url())
     if (!pathname.startsWith('/api/')) return route.fulfill({ contentType: 'text/html', body: html })
+    if (pathname === '/api/agents') return route.fulfill({ json: [] })
     calls.push([request.method(), pathname, request.postDataJSON()])
     return route.fulfill(request.method() === 'POST' ? posted : { json: job })
   })
-  const button = page.getByRole('button', { name: '記事を作成' })
+  const button = page.getByRole('button', { name: '実行', exact: true })
   const working = page.getByText('執筆エージェントを実行中')
+  const result = page.getByRole('link', { name: 'できた記事を開く' })
 
-  await page.goto('http://localhost/#plan/puncture')
+  await page.goto('http://localhost/#agents/puncture')
   await button.waitFor()
   assert.deepEqual(calls, [])
   job = { status: 'queued', steps: [] }
@@ -266,7 +266,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   assert.ok(await button.isDisabled())
   await page.getByText(/経過 [1-9]/).waitFor()
   job = done
-  await page.waitForURL(/#edit\//)
+  await result.click()
   assert.equal(await page.locator('.editor input').inputValue(), article.title)
   assert.equal(await page.locator('.editor textarea').inputValue(), article.body)
   const grounds = page.locator('.grounds > div')
@@ -288,7 +288,7 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
   assert.deepEqual(calls[1], ['GET', '/api/articles/a1', null])
 
   job = running
-  await page.goto('http://localhost/#plan/tires')
+  await page.goto('http://localhost/#agents/tires')
   await button.click()
   await working.waitFor()
   await page.goto('http://localhost/#drafts')
@@ -303,21 +303,21 @@ test('AI article opens in the editor, stays put after leaving, and explains fail
     await page.getByText('もう一度押すと、やり直せます').waitFor()
     assert.ok(await button.isEnabled())
   }
-  await page.goto('http://localhost/#plan/brakes')
+  await page.goto('http://localhost/#agents/brakes')
   job = { status: 'error', steps: [], error: '記事を作れませんでした。' }
   await fails('記事を作れませんでした。')
   posted = { status: 429, json: { error: '順番待ちがいっぱいです。' } }
   await fails('順番待ちがいっぱいです。')
   posted = { status: 502, contentType: 'text/html', body: 'Bad gateway' }
   await fails('AIのサーバーにつながりませんでした。')
-  await page.goto(url + '#plan/brakes')
+  await page.goto(url + '#agents/brakes')
   await page.getByRole('button', { name: '進行例を再生' }).waitFor()
   assert.equal(await button.count(), 0)
   await page.getByText(/記事の生成にはサーバー版/).waitFor()
   assert.equal(await page.locator('.grounds').count(), 0)
 })
 
-test('posting follows the chosen mode and stops on sections without grounds', async (t) => {
+test('手動実行でできた記事を、根拠を確かめてから投稿する', async (t) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 880 } })
   t.after(() => page.close())
   page.setDefaultTimeout(4500)
@@ -330,9 +330,8 @@ test('posting follows the chosen mode and stops on sections without grounds', as
     posts++
     return { status: 202, json: { id: 'a1' } }
   })
-  const button = page.getByRole('button', { name: '記事を作成' })
-  const confirm = page.getByRole('radio', { name: '確認モード' })
-  const auto = page.getByRole('radio', { name: '自動モード' })
+  const button = page.getByRole('button', { name: '実行', exact: true })
+  const result = page.getByRole('link', { name: 'できた記事を開く' })
   const posting = page.locator('.posting')
   const post = posting.getByRole('button', { name: '投稿する', exact: true })
   const body = page.locator('.editor textarea')
@@ -343,9 +342,8 @@ test('posting follows the chosen mode and stops on sections without grounds', as
     assert.equal(await posting.getByRole('button').count(), 0)
   }
 
-  await page.goto('http://localhost/#plan/puncture')
+  await page.goto('http://localhost/#agents/puncture')
   await button.waitFor()
-  assert.ok(await confirm.isChecked())
   job = {
     status: 'running',
     steps: [
@@ -363,9 +361,8 @@ test('posting follows the chosen mode and stops on sections without grounds', as
   ])
   assert.match(await page.locator('.stage.done').innerText(), /構成/)
   assert.match(await page.locator('.stage.running').innerText(), /執筆/)
-  assert.ok(await auto.isDisabled())
   job = doneWith(section)
-  await page.waitForURL(/#edit\//)
+  await result.click()
   await posting.getByText('まだ投稿していません').waitFor()
   await post.click()
   await seesPosted()
@@ -380,38 +377,49 @@ test('posting follows the chosen mode and stops on sections without grounds', as
   await posting.getByRole('button', { name: 'もう一度投稿する' }).click()
   await seesPosted()
 
-  await page.goto('http://localhost/#plan/tires')
-  await confirm.focus()
-  await page.keyboard.press('ArrowDown')
-  assert.ok(await auto.isChecked())
-  await page.reload()
-  await button.waitFor()
-  assert.ok(await auto.isChecked())
-  assert.equal(posts, 1)
-  await button.click()
-  await page.waitForURL(/#edit\//)
-  await seesPosted()
-
   for (const sections of [[section, { ...section, sources: [] }], [{ ...section, sources: ['F99'] }]]) {
     job = doneWith(...sections)
-    await page.goto('http://localhost/#plan/brakes')
+    await page.goto('http://localhost/#agents/brakes')
     await button.click()
-    await page.waitForURL(/#edit\//)
-    await posting.getByText('根拠の記録がない段落があるため').waitFor()
-    assert.doesNotMatch(await posting.innerText(), /投稿済み/)
+    await result.click()
+    await page.getByText('根拠の記録がない段落です').waitFor()
+    await posting.getByText('まだ投稿していません').waitFor()
   }
-  await post.click()
-  await seesPosted()
-
-  job = { status: 'error', steps: [], error: '記事を作れませんでした。' }
-  await page.goto('http://localhost/#plan/brakes')
-  await button.click()
-  await page.getByText('記事を作れませんでした。').waitFor()
-  assert.ok(await auto.isEnabled())
+  assert.equal(posts, 3)
   await page.goto('http://localhost/#drafts')
-  assert.equal(await page.locator('.draft').count(), 4)
-  assert.equal(await page.getByText('投稿済み（デモ）').count(), 3)
+  assert.equal(await page.locator('.draft').count(), 3)
+  assert.equal(await page.getByText('投稿済み（デモ）').count(), 1)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+})
+test('記事づくりの入口は AIエージェントだけ。古い URL もそこを開き、自動実行は動かない', async (t) => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  t.after(() => p.close())
+  p.setDefaultTimeout(4500)
+  const posts = []
+  await serve(p, (request) => {
+    if (request.method() === 'POST') posts.push(request.url())
+    return { json: [] }
+  })
+  for (const route of ['home', 'report/all', 'drafts', 'facts']) {
+    await p.goto('http://localhost/#' + route)
+    await p.locator('h1').waitFor()
+    assert.equal(await p.locator('main').getByText('記事を作成').count(), 0, route)
+    assert.equal(await p.locator('a[href^="#new"], a[href^="#plan"], a[href^="#workflow"]').count(), 0)
+  }
+  for (const route of ['new', 'plan/tires']) {
+    await p.goto('http://localhost/#' + route)
+    await p.getByRole('heading', { name: 'AIエージェント', exact: true }).waitFor()
+  }
+  assert.equal(await p.getByLabel('対象の検索語').inputValue(), 'tires')
+  const run = p.getByRole('button', { name: '実行', exact: true })
+  const box = await run.boundingBox()
+  assert.ok(box.height >= 44 && box.y + box.height < 844, JSON.stringify(box))
+  await p.getByRole('button', { name: '自動実行' }).click()
+  await p.getByText('デモでは動きません').waitFor()
+  assert.equal(await run.count(), 0)
+  await p.getByRole('button', { name: '手動実行' }).click()
+  await run.waitFor()
+  assert.deepEqual(posts, [])
 })
 test('drafts saved before posting existed still open, edit and post', async (t) => {
   const p = await open(t)

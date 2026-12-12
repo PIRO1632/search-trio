@@ -1,10 +1,10 @@
 # Search Trioの公開ワークフロー
 
-承認モードでは、校閲済み原稿が承認されると公開します。自走実行モードでは、サイトに設定した検索語・合格点・公開上限を満たすと公開まで進みます。どちらも公開先・起点・出典・原稿の版・公開結果を実行履歴に表示します。
+承認モードでは、校閲済み原稿が承認されると公開します。自走実行モードでは、サイトに設定した検索語・合格点・公開上限を満たすと公開まで進みます。どちらも公開先・起点・出典・原稿の版・公開結果を実行履歴に残します。画面はなく、APIで操作します。
 
 ## テスト用CMSで実行する
 
-`npm run serve` で起動して「公開」を開くと、[架空の店の設定](../examples/workflow-config.json)ですぐに試せます。アクセスキーは不要です。下の手順は、設定を変えるときに使います。外部のCMSや調査APIをつなぐ設定では、アクセスキーが必須です。
+`SEARCH_TRIO_WORKFLOW_CONFIG` を設定しない限り、APIも定期処理も動きません。設定するときは、24文字以上のアクセスキーが必須です。
 
 1. READMEに沿ってNeo4j・Nebiusを設定し、架空データを投入します。
 2. `data/workflow-inbox` を作り、`data/workflow-config.json` に次の内容を入れます。
@@ -33,14 +33,14 @@ SEARCH_TRIO_WORKFLOW_CONFIG=data/workflow-config.json
 SEARCH_TRIO_WORKFLOW_TOKEN=
 ```
 
-4. `npm run serve` で起動し、「公開」を開いてアクセスキーを入れます。検索語を選んで「リサーチを開始」を押します。
-5. 承認モードでは、原稿を開いて「この版を承認して公開」を押すと公開URLが表示されます。自走実行モードに保存すると、次の実行から承認待ちを挟まずに公開まで進みます。上の設定例では同じサーバーの `/published/…` でテスト記事を開けます。
+4. `npm run serve` で起動し、`POST /api/workflows` に `{"siteId":"demo","source":"manual","reference":"手動実行","version":"1","queryId":"puncture"}` を送ります。`GET /api/workflows` で実行履歴を見られます。
+5. 承認モードでは、`POST /api/workflows/<id>/review` に `{"revision":"<原稿の版>","decision":"approve"}` を送ると公開します。`POST /api/workflows/sites/<サイトID>` に `{"mode":"autonomous"}` を送ると、次の実行から承認待ちを挟まずに公開まで進みます。上の設定例では同じサーバーの `/published/…` でテスト記事を開けます。
 
-パスは設定ファイルを基準に解決します。状態と記事は `stateDir/state.json` に保存します。1つの状態フォルダは1つのサーバープロセスで使います。公開の結果が不明な場合は実行履歴から同じ版を再確認します。
+パスは設定ファイルを基準に解決します。状態と記事は `stateDir/state.json` に保存します。1つの状態フォルダは1つのサーバープロセスで使います。公開の結果が不明な場合は `POST /api/workflows/<id>/retry` で同じ版を再確認します。
 
 ## データ更新で起動する
 
-正規化したJSONを「レポートを取り込む」から入れるか、受け取りフォルダに置きます。サーバーは起動時と30秒ごとにフォルダを確認します。外部のデータ取得処理からは、同じJSONを `POST /api/workflows` に送れます。アクセスキーを `Authorization: Bearer <key>` に指定してください。
+正規化したJSONを受け取りフォルダに置きます。サーバーは起動時と30秒ごとにフォルダを確認します。外部のデータ取得処理からは、同じJSONを `POST /api/workflows` に送れます。アクセスキーを `Authorization: Bearer <key>` に指定してください。
 
 ```json
 {
@@ -72,7 +72,7 @@ SEARCH_TRIO_WORKFLOW_TOKEN=
 | `analytics`      | 同じページの `previous.sessions` と `current.sessions` を比較                                                              |
 | `keywords`       | `research.keywords` と `research.searchResults` の両方から候補を作る                                                       |
 | `weekly`         | 同じページの連続する前週と当週を比較。前週を `previous`、当週を `current` とし、`start/end` は当週の7日間を指定            |
-| `manual`         | 画面の手動実行。検索語と起点を指定                                                                                         |
+| `manual`         | 手動実行。検索語と起点を指定                                                                                         |
 
 `availableAt` にUTCのISO日時を入れると、その時刻以降に処理します。サイト・検索語・データ元・期間・版が同じ入力は既存の実行を返します。元の集計が訂正されたときは `version` を更新してください。Search Console・GA4・Google広告・ラッコキーワードのデータ取得や認証は、各サービスから上記の入力を作る連携側で行います。
 

@@ -68,7 +68,7 @@ export function createApp(
   create: typeof createArticle,
   store: JobStore,
   facts: FactStore,
-  publishing?: { config: WorkflowConfig; token?: string },
+  publishing?: { config: WorkflowConfig; token: string },
   compare?: Analyze,
   prompts = promptStore(),
 ) {
@@ -187,16 +187,14 @@ export function createApp(
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787)
   const serverId = process.env.JOB_SERVER_ID || `${hostname()}:${port}`
-  const config = loadWorkflowConfig(
-    process.env.SEARCH_TRIO_WORKFLOW_CONFIG || root + 'examples/workflow-config.json',
-    new Set(pages.keys()),
-  )
-  const token = process.env.SEARCH_TRIO_WORKFLOW_TOKEN || undefined
-  // テスト用CMSだけなら外部に影響しない。本物のCMSにつなぐと、URLを知る人が誰でも公開できてしまう
-  const external = config.sites.some((site) => site.cms || site.research)
-  if ((external || token) && (!token || token.length < 24))
+  const workflowFile = process.env.SEARCH_TRIO_WORKFLOW_CONFIG
+  const token = process.env.SEARCH_TRIO_WORKFLOW_TOKEN
+  if (workflowFile && (!token || token.length < 24))
     throw new Error('SEARCH_TRIO_WORKFLOW_TOKEN に24文字以上のアクセスキーを指定してください')
-  const publishing = { config, token }
+  const publishing =
+    workflowFile && token
+      ? { config: loadWorkflowConfig(workflowFile, new Set(pages.keys())), token }
+      : undefined
   const prompts = promptStore(root + 'data/agent-prompts.json')
   createApp(createArticle, neo4jJobs(serverId), neo4jFacts, publishing, undefined, prompts).listen(
     port,

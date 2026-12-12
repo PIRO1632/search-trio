@@ -8,7 +8,6 @@ import {
   FileText,
   LayoutDashboard,
   Store,
-  Workflow as WorkflowIcon,
   X,
 } from 'lucide-react'
 import { Agents } from './Agents'
@@ -17,9 +16,8 @@ import { offline, useArticleJob } from './useArticleJob'
 import { Dashboard } from './Dashboard'
 import { FactImpact, Facts } from './Facts'
 import { Reports } from './Reports'
-import { Choose, Planner, Editor, Drafts } from './Studio'
+import { Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
-import { Workflow } from './Workflow'
 import { queries } from '../ads/metrics'
 import { readDrafts, writeDraft, type Draft } from '../seo/compose'
 import './style.css'
@@ -30,7 +28,6 @@ const navigation = [
   { key: 'drafts', label: '記事一覧', Icon: FileText },
   { key: 'facts', label: '店舗情報', Icon: Store },
   { key: 'agents', label: 'AIエージェント', Icon: Bot },
-  { key: 'workflow', label: '公開', Icon: WorkflowIcon },
 ]
 function App() {
   const [hash, navigate] = useState(location.hash)
@@ -39,9 +36,12 @@ function App() {
   const help = useRef<HTMLDialogElement>(null)
   const main = useRef<HTMLElement>(null)
   const [page, id] = hash.slice(1).split('/')
-  const active = ['edit', 'plan', 'new'].includes(page)
-    ? 'drafts'
-    : (navigation.find((n) => n.key === page)?.key ?? 'home')
+  // 前の画面の URL を保存している人を、今の入口に案内する
+  const active = ['plan', 'new'].includes(page)
+    ? 'agents'
+    : page === 'edit'
+      ? 'drafts'
+      : (navigation.find((n) => n.key === page)?.key ?? 'home')
   const query = queries.find((q) => q.id === id)
   const draft = items.find((d) => d.id === id)
   useEffect(() => {
@@ -112,24 +112,16 @@ function App() {
             このブラウザには変更を保存できません。閉じる前に記事をダウンロードしてください。
           </p>
         )}
-        {page === 'agents' ? (
+        {active === 'agents' ? (
           <Agents run={run} fromQuery={query?.id} />
         ) : page === 'report' ? (
           <Reports tab={id} />
-        ) : page === 'workflow' ? (
-          <Workflow />
         ) : page === 'facts' ? (
           id ? (
             <FactImpact key={id} id={id} />
           ) : (
             <Facts />
           )
-        ) : page === 'new' ? (
-          <Choose />
-        ) : page === 'plan' && query ? (
-          <Planner item={query}>
-            <ArticleProgress run={run} queryId={id} />
-          </Planner>
         ) : page === 'edit' && draft ? (
           <Editor key={draft.id} draft={draft} persisted={persisted} save={save}>
             {(run.busy || run.job?.draftId === draft.id) && (
@@ -158,9 +150,9 @@ function App() {
               <X size={19} />
             </button>
           </div>
-          <h3>検索キーワードから記事を作る</h3>
+          <h3>AIエージェントで記事を作る</h3>
           <p>
-            提案か表の検索語を選び、モードを決めて「記事を作成」を押すと、AIが記事を書きます。下書きを編集し、プレビューで読み返せます。この画面の投稿はデモの表示だけです。CMS公開の設定と実行履歴は「公開」から開けます。
+            「AIエージェント」で「手動実行」と検索語を選び、「実行」を押すと、エージェントが記事を作ります。「できた記事を開く」から、根拠を確かめて編集できます。投稿はデモの表示だけです。決まった日時に動く「自動実行」は準備中です。
           </p>
           <h3>数字の出どころ</h3>
           <p>
@@ -175,7 +167,7 @@ function App() {
             下書きと編集内容はこのブラウザに保存します。
             {offline
               ? '進行例は模擬再生です。記事作成と店舗情報の参照にはサーバー版を使ってください。'
-              : '「記事を作成」は検索語、店舗の情報、取り込んだ集計データをNebiusに送り、生成した原稿と作業結果をNeo4jにも保存します。編集後の本文は外部に送信しません。'}
+              : '「実行」は検索語、店舗の情報、取り込んだ集計データをNebiusに送り、生成した原稿と作業結果をNeo4jにも保存します。編集後の本文は外部に送信しません。'}
             必要な原稿はMarkdownで保存してください。
           </p>
         </section>
