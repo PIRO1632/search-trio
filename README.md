@@ -83,14 +83,18 @@ npm run build
 
 ### 記事づくりのサーバーを動かす
 
-`npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。同時に作れるのは1本です。
+`npm run serve` を実行して `http://localhost:8787` を開きます。記事は次のAPIで作ります。受け付けた順に1本ずつ作り、10件まで待てます。それを超えると `429` を返します。
 
 ```sh
 curl -H 'content-type: application/json' -d '{"queryId":"puncture"}' http://localhost:8787/api/articles
 curl http://localhost:8787/api/articles/<返ってきたid>
 ```
 
-`status` が `running` から `done` に変わると、`article` に記事、`evidence` に使った根拠が入ります。`error` のときは `error` に理由が入ります。作成中の記事と結果は、サーバーを止めると消えます。
+`status` は `queued`（順番待ち）、`running`（作成中）、`done`（完成）の順に変わります。`done` になると、`article` に記事、`evidence` に使った根拠が入ります。`error` のときは `error` に理由が入ります。
+
+状況と結果は Neo4j に保存するので、サーバーを止めても同じ `id` で取り出せます。起動し直すと、順番待ちの記事は受け付けた順に再開します。作成中だった記事は `error` になるので、必要ならもう一度依頼してください。
+
+再開するのは、同じサーバーが受け付けた記事だけです。サーバーはPCのホスト名とポート番号で見分けます。どちらかが変わっても続きから再開したいときは、起動時に環境変数 `JOB_SERVER_ID` で名前を付けます。複数のサーバーに同じ名前を付けると、互いの記事を `error` にしたり二重に作ったりします。`.env` は worktree で共有するので、そこには書かないでください。
 
 ほかの端末から使うときは、サーバーを動かしたまま別のターミナルで `npm run tunnel` を実行し、表示された `https://….trycloudflare.com` を開きます。末尾に `/check` を付けると、記事づくりだけを試せる確認用のページが開きます（`http://localhost:8787/check` でも開けます）。`cloudflared` のインストールが必要です。
 
