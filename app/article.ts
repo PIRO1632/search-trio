@@ -1,5 +1,5 @@
-type Job = {
-  status: 'running' | 'done' | 'error'
+export type Job = {
+  status: 'queued' | 'running' | 'done' | 'error'
   steps: { name: string; status: string }[]
   article?: { title: string; body: string }
   error?: string
@@ -15,7 +15,7 @@ async function call<T>(path: string, options?: RequestInit): Promise<T> {
   return body
 }
 
-export async function writeArticle(queryId: string, onStep: (name?: string) => void) {
+export async function writeArticle(queryId: string, onProgress: (job: Job) => void) {
   try {
     const { id } = await call<{ id: string }>('/api/articles', {
       method: 'POST',
@@ -26,7 +26,7 @@ export async function writeArticle(queryId: string, onStep: (name?: string) => v
       const job = await call<Job>('/api/articles/' + id)
       if (job.status === 'error') throw new ApiError(job.error)
       if (job.status === 'done' && job.article) return job.article
-      onStep(job.steps.find((step) => step.status === 'running')?.name)
+      onProgress(job)
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
   } catch (error) {
