@@ -6,6 +6,23 @@ Search Trio is a three-person hackathon team building AI agents that turn paid a
 
 [Applied AI Hackathon Tokyo](https://luma.com/zw9ciuhc?locale=ja) · 2026年12月12日 · 3人チーム · [締切・提出・審査の要点](docs/hackathon.md)
 
+## ダッシュボードを開く
+
+[初版の単体HTML](docs/search-trio.html) を開き、右上の「Download raw file」で保存してブラウザで開いてください。[ダッシュボードの画像](docs/dashboard.png) と [記事編集の画像](docs/article-editor.png) でも確認できます。
+
+ソースから最新版を作る場合はNode.js 22.14以上で次を実行し、生成された `dist/index.html` を開いてください。サーバーやAPIキーは不要です。
+
+```sh
+npm ci
+npm run build
+```
+
+「このテーマで記事を作成」→ 見出しを編集 →「本文を作成」→「プレビュー」。4つの検索語を試せます。下書きは同じブラウザとファイルの場所で再開できます。チームに渡すときはMarkdownで保存してください。ブラウザによってはローカル保存が使えないことがあります。
+
+[デモの進め方と3人の分担](DEMO.md) に、Neo4jでの再計算、Macでの原稿の試作、担当ファイルをまとめています。
+
+動作テストは `npx playwright install chromium` のあと `npm test`。既存のGoogle Chromeを使う場合は `TRIO_BROWSER=chrome npm test` を実行できます。
+
 ## 最初に動かすデモ
 
 地元の自転車店が、限られた時間でどのページを改善するか決める場面です。[架空の検索データ（CSV）](examples/search.csv) を使います。
@@ -16,7 +33,7 @@ Search Trio is a three-person hackathon team building AI agents that turn paid a
 
 > **出力イメージ**　「自転車 パンク 出張修理」は広告で60クリック・問い合わせ6件。自然検索では800回表示され、クリックは8回でした。まずは既存ページで料金や対応地域が分かるか確認し、不足していれば「自転車の出張パンク修理、料金と対応エリアは？」という見出しを追加します。
 
-最初のコミットは企画とサンプルデータです。AI連携と画面はこれから実装します。記事の公開や広告の配信は行いません。
+初版はNeo4jで照合した結果とローカルAIの出力をもとに校正した文案を同梱しています。ブラウザ内の操作中に外部AIは呼びません。記事の公開や広告の配信は行いません。
 
 ## レポート画面の出力イメージ例
 
@@ -40,13 +57,17 @@ Search Trio is a three-person hackathon team building AI agents that turn paid a
 
 ## 3人の分担案
 
-| 担当 | 最初に作るもの | 作業場所の例 |
+| 担当 | 機能 | 作業場所の例 |
 | --- | --- | --- |
-| 広告分析 | 検索語ごとの費用・問い合わせ数を比較し、候補と根拠を1件返す | `ads/` |
+| 広告分析 | 検索語ごとの費用・問い合わせ数を比較し、記事候補を抽出する | `ads/`、`graph/` |
 | SEO企画 | 候補の検索語と自然検索の数字を受け取り、記事構成を1案返す | `seo/` |
-| 画面・統合 | データ選択、各AIの進捗、提案と根拠を表示する | `app/` |
+| 画面・統合 | データ選択、提案の根拠、記事編集、保存をまとめる | `app/` |
 
 全員が同じ [search.csv](examples/search.csv) を使います。1行は同じ期間の検索語1つ分です。広告費は円、問い合わせ数は広告経由のみです。問い合わせが0件の場合、1件あたりの費用は「算出不可」とします。
+
+### 分析から記事作成へ渡すデータ
+
+[検索語と既存記事の対応表](graph/pages.json) とCSVを検索語で照合し、[分析結果](graph/results.json) に1語1件で保存します。`id` が [記事の文案](seo/articles.json) と共通のキーです。`paid`・`cost`・`leads` は広告のクリック数・費用（円）・問い合わせ数、`impressions`・`organic`・`ctr` は自然検索の表示回数・クリック数・クリック率（%）です。`missing` は記事に足りない話題、`action` は記事強化（`article`）、広告文改善（`ad`）、配信見直し（`review`）のいずれかです。
 
 ## 開発の進め方
 

@@ -1,0 +1,154 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { chromium } from 'playwright'
+const url = new URL('../dist/index.html', import.meta.url).href
+const rows = JSON.parse(await readFile(new URL('../graph/results.json', import.meta.url)))
+let browser
+before(async () => {
+  browser = await chromium.launch(process.env.TRIO_BROWSER ? { channel: process.env.TRIO_BROWSER } : {})
+})
+after(async () => {
+  await browser?.close()
+})
+async function open(t, width = 1366) {
+  const errors = []
+  const page = await browser.newPage({ viewport: { width, height: 880 } })
+  page.setDefaultTimeout(4500)
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('request', (r) => {
+    if (!/^(file|blob|data):/.test(r.url())) errors.push(r.url())
+  })
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  await page.goto(url)
+  await page.locator('.metric').first().waitFor()
+  return page
+}
+test('all CSV rows and graph output agree', async () => {
+  const csv = await readFile(new URL('../examples/search.csv', import.meta.url), 'utf8')
+  const [, ...lines] = csv.trim().split(/\r?\n/)
+  assert.equal(lines.length, rows.length)
+  for (const line of lines) {
+    const [term, ...values] = line.split(',')
+    const r = rows.find((a) => a.query === term)
+    assert.deepEqual([r.paid, r.cost, r.leads, r.impressions, r.organic], values.map(Number))
+    assert.equal(r.ctr, (100 * r.organic) / r.impressions)
+    assert.ok(r.missing.length)
+  }
+  assert.deepEqual(
+    rows.filter((r) => r.action === 'article').map((r) => r.id),
+    ['puncture', 'tires'],
+  )
+})
+test('compare, trend, recommendations, filter and reports', async (t) => {
+  const p = await open(t)
+  await p.getByLabel('比較期間').selectOption('1')
+  assert.match(await p.locator('.delta').first().innerText(), /前月比/)
+  await p.getByLabel('推移の表示期間').selectOption('3')
+  assert.equal(await p.locator('.tick').count(), 3)
+  await p.locator('.tick button').last().hover()
+  assert.match(await p.locator('.tip').innerText(), /1,150/)
+  await p.getByRole('button', { name: '広告クリック数', exact: true }).click()
+  assert.equal(await p.locator('.plot svg').count(), 1)
+  await p.getByLabel('次の提案').click()
+  assert.match(await p.locator('.suggestion').innerText(), /タイヤ/)
+  await p.getByLabel('キーワードを検索').fill('該当なし')
+  await p.getByText('検索をクリア').click()
+  await p.getByLabel('キーワードを検索').fill('自転車　調整')
+  assert.equal(await p.locator('tbody tr').count(), 1)
+  await p.getByLabel('キーワードを検索').fill('')
+  await p.locator('th button').first().click()
+  assert.match(await p.locator('tbody tr').first().innerText(), /チェーン/)
+  await p.getByText('分析レポート', { exact: true }).first().click()
+  await p.locator('.report').waitFor()
+  await p.getByText('広告', { exact: true }).click()
+  await p.getByText(/算出不可/).waitFor()
+  await p.getByText('すべて表示').click()
+  await p.locator('.report').nth(1).waitFor()
+  assert.equal(await p.locator('.monthBars').count(), 3)
+  await p.locator('.qLink').first().click()
+  await p.getByRole('button', { name: '本文を作成' }).waitFor()
+})
+for (const [i, r] of rows.entries())
+  test('edit, persist, preview and export ' + r.id, async (t) => {
+    const p = await open(t, i % 2 === 0 ? 1280 : 390)
+    if (!i) await p.getByText('このテーマで記事を作成').click()
+    else await p.getByLabel(r.query + 'の記事を作成').click()
+    await p.getByRole('button', { name: '本文を作成' }).waitFor()
+    assert.match(await p.locator('.evidence').innerText(), new RegExp(r.query))
+    await p.getByLabel('見出し1', { exact: true }).fill(r.missing[0])
+    const excluded = await p.getByLabel('見出し2', { exact: true }).inputValue()
+    await p.getByLabel('見出し2を含める').uncheck()
+    await p.getByLabel('店舗からのご案内', { exact: false }).fill('予約は店頭で。')
+    await p.getByRole('button', { name: '本文を作成' }).click()
+    const area = p.locator('.editor textarea')
+    const body = await area.inputValue()
+    assert.ok(
+      body.includes('## ' + r.missing[0]) && body.includes('予約は店頭で。') && !body.includes(excluded),
+    )
+    await area.fill(body + '\n\n追記 <script>test</script>')
+    await p.getByText('プレビュー', { exact: true }).click()
+    assert.match(await p.locator('article').innerText(), /<script>test/)
+    await p.reload()
+    assert.match(await area.inputValue(), /追記/)
+    const pending = p.waitForEvent('download')
+    await p.getByRole('button', { name: 'Markdownを保存' }).click()
+    const download = await pending
+    assert.match(download.suggestedFilename(), /\.md$/)
+    assert.equal(
+      await readFile(await download.path(), 'utf8'),
+      '# ' + (await p.locator('.editor input').inputValue()) + '\n\n' + (await area.inputValue()) + '\n',
+    )
+    await p.getByText('記事一覧へ').click()
+    await p.locator('.draft a').first().click()
+    assert.match(await area.inputValue(), /追記/)
+    await p.getByText('記事一覧へ').click()
+    await p.getByLabel('下書きを削除').click()
+    await p.getByText('削除する').click()
+    await p.getByText('下書きはまだありません').waitFor()
+  })
+test('responsive pages', async (t) => {
+  const p = await open(t)
+  for (const width of [320, 390, 728, 800, 945, 1280]) {
+    await p.setViewportSize({ width, height: 850 })
+    for (const route of ['home', 'report/all', 'plan/puncture', 'new', 'drafts']) {
+      await p.goto(url + '#' + route)
+      await p.waitForFunction(
+        (route) =>
+          document.querySelector(
+            {
+              home: '.trend',
+              'report/all': '.ads',
+              'plan/puncture': '.evidence',
+              new: '.choices',
+              drafts: '.empty',
+            }[route],
+          ),
+        route,
+      )
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      assert.equal(overflow, 0, width + ' ' + route)
+    }
+  }
+})
+test('private mode without storage still allows local download', async (t) => {
+  const p = await open(t)
+  await p.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw Error('Blocked')
+      },
+    }),
+  )
+  await p.reload()
+  await p.getByText('このテーマで記事を作成').click()
+  await p.getByRole('button', { name: '本文を作成' }).click()
+  await p.locator('.editor textarea').waitFor()
+  assert.match(await p.getByRole('alert').innerText(), /保存できません/)
+  const download = p.waitForEvent('download')
+  await p.getByRole('button', { name: 'Markdownを保存' }).click()
+  assert.match((await download).suggestedFilename(), /\.md$/)
+})
