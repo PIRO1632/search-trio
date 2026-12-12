@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ArrowRight,
   Check,
@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Square,
 } from 'lucide-react'
-import { agents, review, write, retrySteps } from '../agents'
+import { agents, analyze, manager, review, write, retrySteps } from '../agents'
 import { queries } from '../ads/metrics'
 import { guide } from './agentGuide'
 import { offline, type ArticleJob } from './useArticleJob'
@@ -47,10 +47,24 @@ const states = {
   skipped: ['未実行', Clock3],
 } as const
 
-function Timeline({ job, retry }: { job: Job; retry: boolean }) {
+const members = agents.filter((a) => a.name !== manager.name)
+const orderOf = (name: string) => members.findIndex((a) => a.name === name) + 1
+const flowVars = {
+  '--count': members.length,
+  '--write': orderOf(write.name),
+  '--review': orderOf(review.name),
+} as CSSProperties
+
+function Timeline({ job, retry, full }: { job: Job; retry: boolean; full: boolean }) {
   const sequence = retry ? [...agents, ...retrySteps] : agents
-  return (
-    <ol className="agentFlow" aria-label="記事作成の工程">
+  const rejected = retry || job?.steps.some((s) => s.verdict === 'rewrite')
+  const returnPath = (
+    <li key="return" className={'returnPath' + (rejected ? ' active' : '') + (retry ? ' toRetry' : '')}>
+      <span>{rejected ? '不合格のため1回だけ書き直し' : '不合格なら1回だけ書き直し'}</span>
+    </li>
+  )
+  const flow = (
+    <ol className="agentFlow" aria-label="記事作成の工程" style={flowVars}>
       {sequence.map(({ name }, index) => {
         const second = index >= agents.length
         const step = job?.steps.filter((s) => s.name === name)[second ? 1 : 0]
@@ -72,10 +86,13 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
                 : 'unknown'
         }
         const [label, Icon] = states[state]
-        return (
+        const order = orderOf(name)
+        const place = second ? 'retry' : order ? 'member' : 'lead'
+        const stage = (
           <li
             key={index}
-            className={'stage ' + state + (second ? ' retry' : '')}
+            className={['stage', state, place, name].join(' ')}
+            style={{ '--order': order } as CSSProperties}
             aria-current={state === 'running' ? 'step' : undefined}
             title={step && [step.model, step.ms != null ? step.ms + ' ms' : ''].join(' ')}
           >
@@ -84,6 +101,7 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
             </span>
             <div>
               <b>
+                {place === 'member' && <i className="order">{order}</i>}
                 {second && '再'}
                 {nameOf(name)}
               </b>
@@ -97,11 +115,29 @@ function Timeline({ job, retry }: { job: Job; retry: boolean }) {
                 )}
               </small>
             </div>
-            {index < sequence.length - 1 && <ChevronRight className="flowArrow" size={15} />}
+            {order > 0 && index < sequence.length - 1 && (
+              <ChevronRight className="flowArrow" size={15} />
+            )}
           </li>
         )
+        return !second && name === review.name ? [stage, returnPath] : stage
       })}
+      {full && (
+        <li className="feedbackPath">
+          <i />
+          <span>
+            <b>{nameOf(analyze.name)}</b>
+            <small>公開後・手動。結果を次の記事で統括へ</small>
+          </span>
+        </li>
+      )}
     </ol>
+  )
+  return (
+    <div className="flowMap">
+      {full && <p>統括が全担当に指示し、番号順に1つずつ動きます。</p>}
+      {flow}
+    </div>
   )
 }
 
@@ -200,7 +236,7 @@ export function ArticleProgress({ run, queryId, editing, idle, children }: Props
               <li>投稿（デモ）</li>
             </ol>
           )}
-          <Timeline job={job} retry={retry} />
+          <Timeline job={job} retry={retry} full={!!queryId} />
           {job?.status === 'error' && (
             <p className="jobError">
               {job.message ?? '下書きを取得できませんでした。'}
