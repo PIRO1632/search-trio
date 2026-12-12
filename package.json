@@ -12,7 +12,7 @@
     "seed": "node --experimental-strip-types --env-file=.env scripts/seed.mjs",
     "article": "node --experimental-strip-types --env-file=.env scripts/article.mjs",
     "serve": "npm run build && node --experimental-strip-types --env-file=.env server/index.ts",
-    "tunnel": "case \"$TUNNEL_MAILS\" in *@*) cloudflared tunnel --url http://localhost:8787 --allowed-mail \"$TUNNEL_MAILS\" ;; *) echo 'TUNNEL_MAILS にログインを許可するメールアドレスを指定してください。指定がないと誰でも使えるため起動しません。' >&2; exit 1 ;; esac",
+    "tunnel": "cloudflared tunnel --url http://localhost:8787",
     "test": "npm run build && node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {

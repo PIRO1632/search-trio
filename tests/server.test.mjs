@@ -39,6 +39,7 @@ test('GET / returns the built page and unknown paths return 404', async (t) => {
   assert.equal(page.status, 200)
   assert.match(page.headers.get('content-type'), /text\/html/)
   assert.match(await page.text(), /Search Trio/)
+  assert.match(await (await fetch(base + '/check')).text(), /記事づくりの動作確認/)
   for (const path of ['/api/articles/none', '/.env', '/api/articles'])
     assert.equal((await fetch(base + path)).status, 404)
 })
