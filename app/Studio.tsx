@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, markdown, download, type Draft, type Plan } from '../seo/compose'
+import { compose, markdown, download, type Draft, type Plan, type Ground } from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -260,9 +260,39 @@ export function Editor({
             </div>
           </div>
         </section>
-        <Evidence item={item} />
+        <div className="aside">
+          {draft.grounds && <Grounds grounds={draft.grounds} />}
+          <Evidence item={item} />
+        </div>
       </div>
     </>
+  )
+}
+function Grounds({ grounds }: { grounds: Ground[] }) {
+  return (
+    <section className="box evidence grounds" aria-labelledby="groundsTitle">
+      <h2 id="groundsTitle">段落ごとの根拠</h2>
+      <p>
+        AIが書いた時点で「使った」と答えた情報です。あとから本文を直しても、ここは変わりません。料金などは元の情報で確かめてください。
+      </p>
+      {grounds.map(({ heading, sources }, i) => (
+        <div key={i}>
+          <h3>{heading}</h3>
+          {sources.length ? (
+            <ul>
+              {sources.map(({ id, kind, text }) => (
+                <li key={id}>
+                  <b>{kind === 'fact' ? '店舗情報' : 'お客様の声'}</b>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="warning">根拠の記録がない段落です。内容を確かめてください。</p>
+          )}
+        </div>
+      ))}
+    </section>
   )
 }
 const fmtLength = (d: Draft) => [...d.body.replace(/\s|## /g, '')].length + '文字'

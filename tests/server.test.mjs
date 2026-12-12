@@ -38,12 +38,18 @@ async function until(check) {
   assert.fail('待っても条件を満たさない')
 }
 
+const noFacts = {
+  list: () => assert.fail('店舗情報を読んではいけない'),
+  sections: () => assert.fail('店舗情報を読んではいけない'),
+}
+
 async function serve(
   t,
   create = async () => assert.fail('記事を作る処理を呼んではいけない'),
   store = memoryStore(),
+  facts = noFacts,
 ) {
-  const server = createApp(create, store)
+  const server = createApp(create, store, facts)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
@@ -204,7 +210,7 @@ test('a restart keeps results, resumes waiting jobs in order and fails the inter
 test('a server that cannot take its port leaves the jobs alone', async (t) => {
   const { base } = await serve(t)
   const store = { ...memoryStore(), resume: () => assert.fail('続きを読み込んではいけない') }
-  const second = createApp(async () => result, store)
+  const second = createApp(async () => result, store, noFacts)
   const error = await new Promise((resolve) => {
     second.once('error', resolve)
     second.listen(Number(new URL(base).port), '127.0.0.1')
@@ -295,4 +301,29 @@ test('a failure hides internal details and lets the next article start', async (
     assert.doesNotMatch(JSON.stringify(job), /Nebius|500|secret-host/)
   }
   assert.match(String(log.mock.calls[0].arguments[1]), /secret-host/)
+})
+
+test('facts are listed and traced to sections, and malformed ids never reach Neo4j', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const usage = [{ id: 'F3', text: '出張料', articles: 1, sections: 1 }]
+  const traced = { id: 'F3', text: '出張料', articles: [] }
+  const asked = []
+  const facts = {
+    list: async () => usage,
+    sections: async (id) => (asked.push(id), id === 'F3' ? traced : undefined),
+  }
+  const { base } = await serve(t, undefined, undefined, facts)
+  const get = (path) => fetch(base + '/api/facts' + path)
+  assert.deepEqual(await (await get('')).json(), usage)
+  assert.deepEqual(await (await get('/F3/sections')).json(), traced)
+  for (const id of ['F99', 'V1', 'f3', 'F3%20', 'F0', 'F12345', '%7B%7D'])
+    assert.equal((await get(`/${id}/sections`)).status, 404, id)
+  assert.deepEqual(asked, ['F3', 'F99'])
+
+  facts.list = async () => {
+    throw new Error('Neo4j: secret-host')
+  }
+  const failed = await get('')
+  assert.equal(failed.status, 500)
+  assert.doesNotMatch(await failed.text(), /secret-host/)
 })

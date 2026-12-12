@@ -8,6 +8,8 @@ import { analyze } from '../agents/index.ts'
 import { readAnalysis, readSignals, weeklyInput, type Signals } from '../ads/signals.ts'
 import { runAgent } from './nebius.ts'
 import { createArticle } from './article.ts'
+import { neo4jFacts } from './facts.ts'
+import type { FactStore } from './facts.ts'
 import { neo4jJobs } from './jobs.ts'
 import type { JobStore } from './jobs.ts'
 import { createQueue } from './queue.ts'
@@ -20,6 +22,7 @@ const topics = JSON.parse(readFileSync(new URL('../graph/results.json', import.m
 const pages = new Map(topics.map((topic) => [topic.id, topic.page]))
 type Analyze = (metrics: ReturnType<typeof weeklyInput>) => Promise<unknown>
 
+const factId = /^F[1-9]\d{0,3}$/
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 function page(res: Response, file: string) {
@@ -59,6 +62,7 @@ const onError: ErrorRequestHandler = (error, _req, res, next) => {
 export function createApp(
   create: typeof createArticle,
   store: JobStore,
+  facts: FactStore,
   compare: Analyze = (metrics) => runAgent(analyze, metrics),
 ) {
   const queue = createQueue(create, store)
@@ -118,6 +122,12 @@ export function createApp(
     if (!job) return next()
     res.json(job)
   })
+  app.get('/api/facts', async (_req, res) => void res.json(await facts.list()))
+  app.get('/api/facts/:id/sections', async (req, res, next) => {
+    const found = factId.test(req.params.id) && (await facts.sections(req.params.id))
+    if (!found) return next()
+    res.json(found)
+  })
   app.use((_req, res) => void res.status(404).json({ error: '見つかりません。' }))
   app.use(onError)
   const server = createServer(app)
@@ -135,7 +145,7 @@ export function createApp(
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787)
   const serverId = process.env.JOB_SERVER_ID || `${hostname()}:${port}`
-  createApp(createArticle, neo4jJobs(serverId)).listen(port, '127.0.0.1', () =>
+  createApp(createArticle, neo4jJobs(serverId), neo4jFacts).listen(port, '127.0.0.1', () =>
     console.log(`http://localhost:${port} を開いてください`),
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { agents, retrySteps } from '../agents'
+import { groundsOf } from './article'
 import { useSources } from './useSources'
 import { queries } from '../ads/metrics'
 import type { Draft } from '../seo/compose'
@@ -156,7 +157,7 @@ export function useArticleJob(save: (draft: Draft) => void) {
           return
         }
         if (!res.ok) throw Error()
-        const { status, steps, article, error } = await res.json()
+        const { status, steps, article, evidence, error } = await res.json()
         if (controller.signal.aborted) return
         if (!validSteps(steps)) throw Error()
         if (status === 'queued' || status === 'running') {
@@ -188,7 +189,14 @@ export function useArticleJob(save: (draft: Draft) => void) {
             return
           }
           draftId = crypto.randomUUID()
-          saveResult({ id: draftId, queryId, updated: ended, title: article.title, body: article.body })
+          saveResult({
+            id: draftId,
+            queryId,
+            updated: ended,
+            title: article.title,
+            body: article.body,
+            grounds: groundsOf({ status, steps, article, evidence }),
+          })
           if (autoOpen.current && location.hash === '#plan/' + queryId) location.hash = 'edit/' + draftId
         }
         remember()

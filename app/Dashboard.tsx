@@ -12,7 +12,18 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react'
-import { actions, cpa, fmt, queries, yen, type Query } from '../ads/metrics'
+import {
+  actions,
+  cpa,
+  ctr,
+  fmt,
+  keywords,
+  queries,
+  restQueries,
+  store,
+  yen,
+  type Query,
+} from '../ads/metrics'
 import { Metrics, Trend } from './Trends'
 import { Paper } from './Brand'
 
@@ -83,7 +94,7 @@ type Sort = (typeof columns)[number][0]
 export function Keywords() {
   const [filter, setFilter] = useState('')
   const [sorting, setSorting] = useState<{ key: Sort; asc: boolean }>({ key: 'leads', asc: false })
-  const list = queries
+  const list = keywords
     .filter((r) =>
       filter
         .normalize('NFKC')
@@ -133,9 +144,7 @@ export function Keywords() {
           <tbody>
             {list.map((row) => (
               <tr key={row.id}>
-                <td>
-                  <a href={'#plan/' + row.id}>{row.query}</a>
-                </td>
+                <td>{row.writable ? <a href={'#plan/' + row.id}>{row.query}</a> : row.query}</td>
                 <td data-label="広告の問い合わせ">
                   <b>{row.leads}件</b>
                 </td>
@@ -147,14 +156,37 @@ export function Keywords() {
                   <span className={'tag ' + row.action}>{actions[row.action]}</span>
                 </td>
                 <td>
-                  <a className="link" href={'#plan/' + row.id} aria-label={row.query + 'の記事を作成'}>
-                    記事を作成
-                    <ChevronRight size={15} />
-                  </a>
+                  {row.writable && (
+                    <a className="link" href={'#plan/' + row.id} aria-label={row.query + 'の記事を作成'}>
+                      記事を作成
+                      <ChevronRight size={15} />
+                    </a>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
+          {!filter.trim() && (
+            <tfoot>
+              {[
+                { name: 'その他の検索語', ...restQueries },
+                { name: '店舗全体', ...store },
+              ].map((row) => (
+                <tr key={row.name}>
+                  <td>{row.name}</td>
+                  <td data-label="広告の問い合わせ">
+                    <b>{row.leads}件</b>
+                  </td>
+                  <td data-label="広告費">{yen(row.cost)}</td>
+                  <td data-label="検索表示数">{fmt(row.impressions)}</td>
+                  <td data-label="検索クリック">{fmt(row.organic)}</td>
+                  <td data-label="検索CTR">{ctr(row).toFixed(1)}%</td>
+                  <td />
+                  <td />
+                </tr>
+              ))}
+            </tfoot>
+          )}
         </table>
         {!list.length && (
           <div className="empty">
@@ -166,7 +198,8 @@ export function Keywords() {
         )}
       </div>
       <div className="foot">
-        キーワード別の数値は架空の4語分です。検索CTRは自然検索でのクリック率を示します。
+        2026年11月の架空データです。検索CTRは自然検索でのクリック率です。記事は、必要な情報を登録した
+        {queries.length}語で作成できます。
       </div>
     </section>
   )

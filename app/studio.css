@@ -107,6 +107,49 @@
   color: var(--muted);
   font-size: 11px;
 }
+.aside {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.grounds {
+  overflow-wrap: anywhere;
+}
+.grounds h3 {
+  font-size: 15px;
+  margin-top: 20px;
+}
+.grounds ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.grounds li {
+  margin-top: 8px;
+  padding-left: 11px;
+  border-left: 3px solid #dddafa;
+}
+.grounds li b {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+}
+.grounds .warning {
+  color: #7a4b00;
+  margin: 8px 0 0;
+}
+.impact {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.impact h3 {
+  margin-top: 18px;
+}
+.impact p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
 .intent {
   display: flex;
   gap: 7px;
