@@ -1,7 +1,8 @@
 import type { Agent } from '../../server/nebius.ts'
 
 const model = 'openai/gpt-oss-120b'
-const reviewer = 'Qwen/Qwen3-30B-A3B-Instruct-2507'
+// Qwen3-30B は問題のない記述まで blockers に入れ、4本中3本を不合格にした
+const reviewer = 'openai/gpt-oss-120b'
 const text = { type: 'string', minLength: 1 }
 const list = (items: object) => ({ type: 'array', items })
 const object = (properties: Record<string, object>) => ({
@@ -75,7 +76,8 @@ export const review = agent(
 根拠の正確さ40点、読者の疑問への回答25点、不足話題の網羅20点、読みやすさと次の行動15点。
 出張料金の距離区分や「水曜定休」を「平日」にするなど条件の誤り、根拠の欠落や誤引用、voice の事実扱い、個人情報、未許可画像やリンク、本文欠落は点数に関係なく blockers に列挙。
 95点未満または blockers があれば、fixes に対象箇所と直し方を最低1つ書き、title は空文字、sections は空配列にする。
-95点以上で重大な問題がない場合だけ、outputs.write の title と sections を sources も含め一字も変えずに返す。問題のない場合は指摘を空配列にする。公開判断はしない。`,
+95点以上で重大な問題がない場合だけ、outputs.write の title と sections を sources も含め一字も変えずに返す。問題のない場合は指摘を空配列にする。公開判断はしない。
+sources に voice の id があるのは、その疑問に答えた記録なので正しい。voice の内容を店の事実として書いた場合だけ指摘する。問題のない点は blockers と fixes に書かない。`,
   {
     score: { type: 'integer', minimum: 0, maximum: 100 },
     blockers: list(text),

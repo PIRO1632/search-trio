@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bike, ChartNoAxesCombined, CircleHelp, FileText, LayoutDashboard, Store, X } from 'lucide-react'
+import {
+  Bike,
+  ChartNoAxesCombined,
+  CircleHelp,
+  FileText,
+  LayoutDashboard,
+  Store,
+  Workflow as WorkflowIcon,
+  X,
+} from 'lucide-react'
 import { Dashboard } from './Dashboard'
 import { FactImpact, Facts } from './Facts'
 import { Reports } from './Reports'
 import { Choose, Planner, Editor, Drafts } from './Studio'
 import { Mark } from './Brand'
+import { Workflow } from './Workflow'
 import { queries } from '../ads/metrics'
 import { readDrafts, writeDraft, type Draft } from '../seo/compose'
 import './style.css'
@@ -15,6 +25,7 @@ const navigation = [
   { key: 'report', label: '分析レポート', Icon: ChartNoAxesCombined },
   { key: 'drafts', label: '記事一覧', Icon: FileText },
   { key: 'facts', label: '店舗情報', Icon: Store },
+  { key: 'workflow', label: '公開', Icon: WorkflowIcon },
 ]
 function App() {
   const [hash, navigate] = useState(location.hash)
@@ -24,7 +35,7 @@ function App() {
   const [page, id] = hash.slice(1).split('/')
   const active = ['drafts', 'edit', 'plan', 'new'].includes(page)
     ? 'drafts'
-    : page === 'report' || page === 'facts'
+    : page === 'report' || page === 'facts' || page === 'workflow'
       ? page
       : 'home'
   const query = queries.find((q) => q.id === id)
@@ -95,6 +106,8 @@ function App() {
         )}
         {page === 'report' ? (
           <Reports tab={id} />
+        ) : page === 'workflow' ? (
+          <Workflow />
         ) : page === 'facts' ? (
           id ? (
             <FactImpact key={id} id={id} />
@@ -129,7 +142,7 @@ function App() {
           </div>
           <h3>検索キーワードから記事を作る</h3>
           <p>
-            提案か表の検索語を選び、モードを決めて「記事を作成」を押すと、AIが記事を書きます。下書きを編集し、プレビューで読み返せます。投稿はデモの表示だけで、ブログへの公開や広告の配信は行いません。
+            提案か表の検索語を選び、モードを決めて「記事を作成」を押すと、AIが記事を書きます。下書きを編集し、プレビューで読み返せます。この画面の投稿はデモの表示だけです。CMS公開の設定と実行履歴は「公開」から開けます。
           </p>
           <h3>数字の出どころ</h3>
           <p>
