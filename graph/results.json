@@ -1,0 +1,78 @@
+[
+  {
+    "id": "puncture",
+    "query": "自転車 パンク 出張修理",
+    "intent": "出張修理を頼む前に総額と対応地域を知りたい",
+    "campaign": "出張パンク修理",
+    "leads": 6,
+    "paid": 60,
+    "cost": 12000,
+    "page": "自転車パンク出張修理の料金目安",
+    "impressions": 800,
+    "organic": 8,
+    "ctr": 1,
+    "missing": [
+      "出張料金",
+      "対応エリア",
+      "予約時の確認事項"
+    ],
+    "action": "article"
+  },
+  {
+    "id": "tires",
+    "query": "自転車 タイヤ 交換",
+    "intent": "交換する時期と費用の内訳を知りたい",
+    "campaign": "タイヤ交換・ブレーキ調整",
+    "leads": 3,
+    "paid": 50,
+    "cost": 9000,
+    "page": "電動自転車のタイヤ交換いくら？",
+    "impressions": 900,
+    "organic": 36,
+    "ctr": 4,
+    "missing": [
+      "交換時期",
+      "見積もりの内訳",
+      "予約時の確認事項"
+    ],
+    "action": "article"
+  },
+  {
+    "id": "brakes",
+    "query": "自転車 ブレーキ 調整",
+    "intent": "気になる症状をお店にどう伝えるか知りたい",
+    "campaign": "タイヤ交換・ブレーキ調整",
+    "leads": 2,
+    "paid": 40,
+    "cost": 6000,
+    "page": "ブレーキが鳴るときの調整方法",
+    "impressions": 600,
+    "organic": 54,
+    "ctr": 9,
+    "missing": [
+      "症状の伝え方",
+      "見積もりの内訳",
+      "予約時の確認事項"
+    ],
+    "action": "ad"
+  },
+  {
+    "id": "chain",
+    "query": "自転車 チェーン 手入れ",
+    "intent": "自宅での手入れとお店に頼む範囲を知りたい",
+    "campaign": "自転車修理全般",
+    "leads": 0,
+    "paid": 25,
+    "cost": 3500,
+    "page": "チェーン掃除と注油の手順",
+    "impressions": 500,
+    "organic": 45,
+    "ctr": 9,
+    "missing": [
+      "手入れのタイミング",
+      "点検の相談",
+      "予約時の確認事項"
+    ],
+    "action": "review"
+  }
+]
