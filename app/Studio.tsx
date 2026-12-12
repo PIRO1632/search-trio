@@ -12,7 +12,16 @@ import {
   Trash2,
 } from 'lucide-react'
 import { actions, queries, type Query } from '../ads/metrics'
-import { compose, markdown, download, type Draft, type Plan, type Ground } from '../seo/compose'
+import {
+  changedSincePost,
+  postOf,
+  compose,
+  markdown,
+  download,
+  type Draft,
+  type Plan,
+  type Ground,
+} from '../seo/compose'
 import { Evidence } from './Dashboard'
 
 type Save = (draft: Draft, remove?: boolean) => void
@@ -157,6 +166,34 @@ export function Planner({
     </>
   )
 }
+function Posting({ draft, save }: { draft: Draft; save: Save }) {
+  const { post } = draft
+  const changed = changedSincePost(draft)
+  return (
+    <div className="intent posting">
+      <div className="row">
+        <div role="status">
+          <b>{post?.status === 'posted' ? postedLabel(draft) : 'まだ投稿していません'}</b>
+          <p>
+            {post?.status === 'posted'
+              ? new Date(post.at).toLocaleString('ja-JP') +
+                (changed ? ' に投稿した内容と、今の下書きが違います。' : ' に投稿しました。')
+              : post?.status === 'held'
+                ? '根拠の記録がない段落があるため、自動モードでの投稿を止めました。「段落ごとの根拠」を見て内容を確かめてから投稿してください。'
+                : '内容を確かめてから投稿してください。'}
+          </p>
+        </div>
+        {(post?.status !== 'posted' || changed) && (
+          <button className="primary" onClick={() => save({ ...draft, post: postOf(draft) })}>
+            {changed ? 'もう一度投稿する' : '投稿する'}
+          </button>
+        )}
+      </div>
+      <small>デモのため、実際には公開しません。本番ではここでブログに公開します。</small>
+    </div>
+  )
+}
+const postedLabel = (d: Draft) => '投稿済み（デモ）' + (changedSincePost(d) ? '・投稿後に変更あり' : '')
 export function Editor({
   draft,
   save,
@@ -195,6 +232,7 @@ export function Editor({
       {children}
       <div className="studio">
         <section className="box form editor">
+          <Posting draft={draft} save={save} />
           <div className="row">
             <div className="segments">
               <button onClick={() => toggle(false)} aria-pressed={!preview}>
@@ -335,7 +373,8 @@ export function Drafts({
                 <a href={'#edit/' + d.id}>
                   <h3>{d.title || '無題の記事'}</h3>
                   <small>
-                    下書き　{fmtLength(d)}　{new Date(d.updated).toLocaleString('ja-JP')}
+                    {d.post?.status === 'posted' ? postedLabel(d) : '下書き'}　{fmtLength(d)}　
+                    {new Date(d.updated).toLocaleString('ja-JP')}
                   </small>
                 </a>
                 {remove === d.id ? (

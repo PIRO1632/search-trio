@@ -125,6 +125,8 @@ function headline(job: Job, retry: boolean) {
       if (job.demo) return label ? label + 'の進行例' : '進行例を準備中'
       return step ? label + 'を実行中' : job.steps.length ? '記事の処理中' : '記事の準備中'
     case 'done':
+      if (job.postStatus === 'posted') return '投稿済み（デモ）'
+      if (job.postStatus === 'held') return '根拠のない段落があるため投稿を保留しました'
       return job.demo ? '進行例の再生が完了しました' : '下書きが完成しました'
     case 'unknown':
       return '通信が途切れました。実行状況は未確認です'
@@ -147,6 +149,31 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
   const canStart = !offline && queryId
   return (
     <section className="box progressBox" aria-label="記事作成の状況">
+      {queryId && (!definitions || !offline) && (
+        <fieldset className="modeChoice" disabled={busy}>
+          <legend>AIが書いた記事の投稿方法（デモ）</legend>
+          <div className="radios modes">
+            {(['confirm', 'auto'] as const).map((key) => (
+              <label key={key}>
+                <input
+                  type="radio"
+                  name="mode"
+                  checked={run.mode === key}
+                  onChange={() => run.chooseMode(key)}
+                />
+                <span>
+                  {key === 'confirm' ? '確認モード' : '自動モード'}
+                  <small>
+                    {key === 'confirm'
+                      ? '原稿を確認してから、担当者が投稿します。'
+                      : '全段落に根拠があれば、自動で投稿済みにします。'}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="row progressHead">
         <div className="progressTitle">
           {job?.demo && <strong>模擬再生</strong>}
@@ -163,7 +190,7 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
           )}
           {job?.draftId && job.draftId !== editing && (
             <a className="primary" href={'#edit/' + job.draftId}>
-              下書きを開く
+              {job.postStatus === 'posted' ? '記事を開く' : '下書きを開く'}
               <ArrowRight size={15} />
             </a>
           )}
@@ -191,7 +218,7 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
               onClick={() => start(queryId)}
             >
               <Bot size={17} />
-              AIで記事を1本作る
+              記事を投稿
             </button>
           )}
         </div>
@@ -201,6 +228,16 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
           {queryId && !definitions && job && job.queryId !== queryId && '別のテーマを処理中　'}
           {topic.query} {active && <span>／ {active.model}</span>}
         </p>
+      )}
+      {busy && job && !job.demo && (
+        <ol className="progress" aria-label="投稿までの流れ">
+          <li className={job.steps.length ? 'done' : job.status}>根拠を集める</li>
+          <li className={job.steps.length && job.status === 'running' ? 'running' : ''}>
+            記事の制作と校閲
+          </li>
+          {job.mode === 'confirm' && <li>人の確認</li>}
+          <li>投稿（デモ）</li>
+        </ol>
       )}
       <Timeline job={job} retry={retry} />
       {job?.status === 'error' && (
@@ -214,12 +251,10 @@ export function ArticleProgress({ run, queryId, definitions, editing }: Props) {
       ) : canStart ? (
         <p>
           選んだテーマ{run.sources.byQuery[queryId] ? 'と取り込んだ集計データ' : ''}
-          を使って下書きを作ります。Nebiusのクレジットを消費します。編集途中の原稿は送信しません。
+          を使って下書きを作ります。Nebiusのクレジットを消費します。編集途中の原稿は送信しません。投稿はデモです。
         </p>
       ) : (
-        job?.status === 'done' && (
-          <p>公開前に内容を確認してください。自動で公開されることはありません。</p>
-        )
+        job?.status === 'done' && <p>投稿はデモです。実際のブログには公開しません。</p>
       )}
     </section>
   )

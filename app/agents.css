@@ -717,3 +717,28 @@
   display: block;
   font-size: 12px;
 }
+.modeChoice {
+  border: 0;
+  min-width: 0;
+  padding: 0 0 14px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.modeChoice legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0;
+}
+.modeChoice input {
+  margin: 4px 0 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.modeChoice .modes label {
+  gap: 8px;
+  font-size: 13px;
+}
+.modeChoice .modes {
+  gap: 10px;
+}

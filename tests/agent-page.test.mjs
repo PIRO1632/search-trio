@@ -59,7 +59,7 @@ async function open(t, width, api) {
 
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const link = (p, name) => p.getByRole('link', { name, exact: true })
-const start = (p) => button(p, 'AIで記事を1本作る')
+const start = (p) => button(p, '記事を投稿')
 const checkWidth = async (p) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
 }
